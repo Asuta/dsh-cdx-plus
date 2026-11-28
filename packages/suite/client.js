@@ -31,7 +31,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "desktop-navigation",
     "name": "dsh-asuta-desktop-navigation",
-    "version": "0.1.23",
+    "version": "0.1.24",
     "title": "桌面导航",
     "rowId": "desktop-enhancements",
     "bundleConfig": false
@@ -87,7 +87,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "model-group-label",
     "name": "dsh-asuta-model-group-label",
-    "version": "0.1.12",
+    "version": "0.1.13",
     "title": "输入栏模型分组",
     "rowId": "model-group-label",
     "bundleConfig": false
@@ -119,7 +119,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "reasoning-effort-memory",
     "name": "dsh-asuta-reasoning-effort-memory",
-    "version": "0.1.6",
+    "version": "0.1.7",
     "title": "记忆思考强度",
     "rowId": "reasoning-effort-memory",
     "bundleConfig": false

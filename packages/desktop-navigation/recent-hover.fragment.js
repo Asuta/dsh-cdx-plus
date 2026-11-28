@@ -1,8 +1,12 @@
+		function recentSubagentLabel(row, t) {
+			const count = row.runningSubagentCount;
+			return count > 0 ? t(count === 1 ? "status.subagentsRunning.one" : "status.subagentsRunning.other", { n: count }) : void 0;
+		}
 		// Keep the same status precedence as WorkspaceBrowser's sessionStatuses.
 		function recentCardStatuses(row, t) {
 			const subagents = row.runningSubagentCount > 0 ? {
 				state: "ongoing",
-				label: t(row.runningSubagentCount === 1 ? "status.subagentsRunning.one" : "status.subagentsRunning.other", { n: row.runningSubagentCount })
+				label: recentSubagentLabel(row, t)
 			} : void 0;
 			if (row.pending !== void 0) {
 				const pending = { state: "warning", label: t(PENDING[row.pending].label) };

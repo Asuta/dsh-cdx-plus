@@ -19,6 +19,8 @@ const dwellEnd = client.indexOf('\t\tconst CARD_DWELL_MS = 0;', dwellStart);
 if (dwellStart < 0 || dwellEnd < 0) throw new Error('Upstream recent build changed: hover dwell');
 replaceOnce(client.slice(dwellStart, dwellEnd + '\t\tconst CARD_DWELL_MS = 0;'.length), '\t\t/** Match the native Workspace session hover dwell. */\n\t\tconst CARD_DWELL_MS = 800;');
 replaceOnce('workspace: workspaceOf.get(session.id) ?? pathLabel(session.cwd) ?? input.ungroupedLabel,', 'workspace: workspaceOf.get(session.id) ?? pathLabel(session.cwd) ?? input.ungroupedLabel,\n\t\t\t\t\tcwd: session.cwd,\n\t\t\t\t\tcompleted: live?.completionUnread === true,\n\t\t\t\t\trunningSubagentCount: list.projectionsBySession?.[session.id]?.values.subagentCatalog?.reduce((count, child) => count + ((status.get(child.id)?.running ?? list.byId[child.id]?.running) === true ? 1 : 0), 0) ?? 0,');
+replaceOnce('return row.running ? "ongoing" : void 0;', 'return row.running || row.runningSubagentCount > 0 ? "ongoing" : void 0;');
+replaceOnce('return row.running ? t("status.running") : void 0;', 'return row.running ? t("status.running") : recentSubagentLabel(row, t);');
 replaceOnce('"status.running": "进行中",', '"status.running": "进行中",\n\t\t\t"status.idle": "空闲",\n\t\t\t"status.completed": "已完成",\n\t\t\t"status.subagentsRunning.one": "{n} 个子智能体运行中",\n\t\t\t"status.subagentsRunning.other": "{n} 个子智能体运行中",');
 replaceOnce('"status.running": "Running",', '"status.running": "Running",\n\t\t\t"status.idle": "Idle",\n\t\t\t"status.completed": "Completed",\n\t\t\t"status.subagentsRunning.one": "{n} subagent running",\n\t\t\t"status.subagentsRunning.other": "{n} subagents running",');
 replaceOnce('"time.ago": "{t}前"', '"time.ago": "{t}前",\n\t\t\t"hover.copied": "已复制"');

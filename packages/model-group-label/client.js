@@ -6,37 +6,63 @@ window.__ModuleLoader__.load({
     const slot = 'conversation.input.model.label'
     const badgeLayout = { display: 'inline-flex', verticalAlign: 'baseline', alignItems: 'center', maxWidth: '100%', gap: 4, whiteSpace: 'nowrap' }
     const storageKey = 'dsh-model-group-label:favorites:v1'
+    const colorStorageKey = 'dsh-model-group-label:colors:v1'
+    const palette = {
+      rose: ['#e66885', '玫红', 'Rose'], amber: ['#d4942f', '琥珀', 'Amber'],
+      green: ['#43ab77', '绿色', 'Green'], teal: ['#2aa4a6', '青色', 'Teal'],
+      blue: ['#629af0', '蓝色', 'Blue'], violet: ['#ab80ed', '紫色', 'Violet'],
+    }
     const rowSelector = 'button[role="menuitemradio"]:has([data-cdx-model-key])'
     const modelPane = '[role="group"][style*="--dsh-model-anchor:"]'
     const listSelector = '[role="menu"].scrollable'
     const modelList = modelPane + ' > ' + listSelector
     const changedNodeSelector = rowSelector + ', [data-cdx-model-key], ' + listSelector
     function installFavorites(ctx) {
-      let favorites = readFavorites(), scheduled = false, stopped = false
-      const stars = new Map(), menus = new Map(), openingLists = new Map()
+      let favorites = readFavorites(), colors = readColors(), scheduled = false, stopped = false, picker
+      const controls = new Map(), menus = new Map(), openingLists = new Map()
       function readFavorites() {
         try { return new Set(JSON.parse(localStorage.getItem(storageKey) || '[]').filter(key => typeof key === 'string')) }
         catch { return new Set() }
       }
+      function readColors() {
+        try {
+          return new Map(Object.entries(JSON.parse(localStorage.getItem(colorStorageKey) || '{}'))
+            .filter(([, color]) => Object.hasOwn(palette, color)))
+        } catch { return new Map() }
+      }
+      function isChinese() {
+        return (ctx.locale.getSnapshot?.().active || navigator.language).toLowerCase().startsWith('zh')
+      }
       function copy(key) {
-        const zh = (ctx.locale.getSnapshot?.().active || navigator.language).toLowerCase().startsWith('zh')
-        return (zh ? { folder: '收藏模型', add: '收藏', remove: '取消收藏' } : { folder: 'Favorite models', add: 'Favorite', remove: 'Remove favorite' })[key]
+        return (isChinese()
+          ? { folder: '收藏模型', add: '收藏', remove: '取消收藏', color: '模型背景色', clear: '无颜色' }
+          : { folder: 'Favorite models', add: 'Favorite', remove: 'Remove favorite', color: 'Model background color', clear: 'No color' })[key]
       }
       const css = document.createElement('style')
       css.dataset.plugin = 'dsh-asuta-model-group-label'
       // Keep the native anchor and viewport insets; don't resize to each result set.
       css.textContent = modelPane + '{width:min(280px,calc(100vw - 24px));height:stretch}' +
         '[data-menu-group]:has(>[data-cdx-model-row]){position:relative}' +
-        '[data-menu-group]>[data-cdx-model-row]{padding-inline-end:34px}' +
-        '.cdx-model-star{box-sizing:border-box;width:28px;height:28px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);border-radius:6px;cursor:pointer;font:inherit;font-size:17px}' +
-        '[data-menu-group]>.cdx-model-star{position:absolute;inset-inline-end:3px;transform:translateY(calc(-100% - 3px))}' +
+        '[data-menu-group]>[data-cdx-model-row]{padding-inline-end:59px}' +
+        '.cdx-model-star,.cdx-model-color{box-sizing:border-box;width:28px;height:28px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);border-radius:6px;cursor:pointer;font:inherit;font-size:17px}' +
+        '[data-menu-group]>.cdx-model-star,[data-menu-group]>.cdx-model-color{position:absolute;inset-inline-end:3px;transform:translateY(calc(-100% - 3px))}' +
+        '[data-menu-group]>.cdx-model-color{inset-inline-end:32px}' +
+        '.cdx-model-color{width:25px;display:grid;place-items:center;order:1;opacity:.55}' +
+        '.cdx-model-color:hover,.cdx-model-color:focus-visible,.cdx-model-color[aria-expanded="true"],.cdx-model-color[data-colored]{opacity:1}' +
+        '.cdx-model-color::before{content:"";width:12px;height:12px;box-sizing:border-box;border:1px solid currentColor;border-radius:4px;background:var(--cdx-model-tint,transparent)}' +
+        '.cdx-model-favorite-row>.cdx-model-star{order:2}' +
         '.cdx-model-star[aria-pressed="true"]{color:var(--dsw-alias-brand-primary,#eab54d)}' +
-        '.cdx-model-star:hover,.cdx-model-favorite-choice:hover{background:var(--dsw-alias-interactive-bg-hover)}' +
+        '.cdx-model-star:hover,.cdx-model-color:hover,.cdx-model-favorite-choice:hover{background:var(--dsw-alias-interactive-bg-hover)}' +
         '.cdx-model-favorites{margin-bottom:4px;border-bottom:1px solid var(--dsw-alias-border-l2);padding-bottom:4px}' +
         '.cdx-model-favorites-label{padding:4px 7px 2px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;font-weight:500}' +
-        '.cdx-model-favorite-row{display:flex;align-items:center;padding-inline-end:3px;gap:3px}' +
+        '.cdx-model-favorite-row{display:flex;align-items:center;padding-inline-end:3px;gap:3px;border-radius:var(--dsw-radius-md)}' +
         '.cdx-model-favorite-choice{flex:1;min-width:0;text-align:start;min-height:34px;padding:5px 7px;border:0;border-radius:var(--dsw-radius-md);background:transparent;color:inherit;font-family:inherit;font-size:13px;line-height:18px;font-weight:400;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-        '.cdx-model-star:focus-visible,.cdx-model-favorite-choice:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}'
+        '[data-cdx-model-color]{background-image:linear-gradient(color-mix(in srgb,var(--cdx-model-tint) 22%,transparent),color-mix(in srgb,var(--cdx-model-tint) 22%,transparent))!important}' +
+        '.cdx-model-palette{position:fixed;inset:auto;margin:0;box-sizing:border-box;max-width:calc(100vw - 16px);width:max-content;padding:8px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-l2,Canvas);color:var(--dsw-alias-label-primary,CanvasText);box-shadow:0 8px 24px #0004;z-index:1000;-webkit-app-region:no-drag}' +
+        '.cdx-model-swatches{display:flex;flex-wrap:wrap;gap:4px}' +
+        '.cdx-model-swatch{height:26px;min-width:26px;padding:0 5px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--cdx-model-tint,transparent);color:inherit;cursor:pointer;font:inherit;font-size:11px}' +
+        '.cdx-model-swatch[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--dsw-alias-label-primary,CanvasText)}' +
+        '.cdx-model-star:focus-visible,.cdx-model-color:focus-visible,.cdx-model-swatch:focus-visible,.cdx-model-favorite-choice:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}'
       document.head.append(css)
       function toggle(key) {
         favorites.has(key) ? favorites.delete(key) : favorites.add(key)
@@ -57,6 +83,87 @@ window.__ModuleLoader__.load({
         star.setAttribute('aria-keyshortcuts', 'F2')
         star.addEventListener('click', action)
         return star
+      }
+      function colorButton(getKey) {
+        const button = document.createElement('button')
+        button.type = 'button'; button.className = 'cdx-model-color'
+        button.setAttribute('aria-keyshortcuts', 'F3')
+        button.setAttribute('aria-expanded', 'false')
+        button.addEventListener('click', event => openPalette(button, getKey, event.detail === 0 ? document.activeElement : button))
+        return button
+      }
+      function paintColor(row, button, key, name) {
+        const color = colors.get(key)
+        if (color) {
+          row.dataset.cdxModelColor = color
+          row.style.setProperty('--cdx-model-tint', palette[color][0])
+          button.style.setProperty('--cdx-model-tint', palette[color][0])
+        } else {
+          delete row.dataset.cdxModelColor
+          row.style.removeProperty('--cdx-model-tint')
+          button.style.removeProperty('--cdx-model-tint')
+        }
+        button.toggleAttribute('data-colored', !!color)
+        const title = copy('color') + ' · ' + name
+        button.title = title + ' (F3)'
+        button.setAttribute('aria-label', title)
+      }
+      function closePalette(restoreFocus = false) {
+        if (!picker) return
+        const { button, popup, listeners, previousFocus } = picker
+        picker = undefined
+        listeners.abort()
+        button.setAttribute('aria-expanded', 'false')
+        const focus = previousFocus?.isConnected ? previousFocus : button
+        if (restoreFocus && focus.isConnected) focus.focus({ preventScroll: true })
+        popup.remove()
+      }
+      function openPalette(button, getKey, previousFocus) {
+        if (picker?.button === button) { closePalette(true); return }
+        closePalette()
+        const key = getKey(), menu = button.closest(modelList)
+        if (!key || !menu) return
+        const popup = document.createElement('div'), swatches = document.createElement('div')
+        popup.className = 'cdx-model-palette'
+        popup.setAttribute('role', 'group')
+        popup.setAttribute('aria-label', copy('color'))
+        swatches.className = 'cdx-model-swatches'
+        popup.append(swatches)
+        const current = colors.get(key)
+        for (const color of [...Object.keys(palette), undefined]) {
+          const choice = document.createElement('button')
+          const name = color ? palette[color][isChinese() ? 1 : 2] : copy('clear')
+          choice.type = 'button'; choice.className = 'cdx-model-swatch'
+          choice.title = name; choice.setAttribute('aria-label', name)
+          choice.setAttribute('aria-pressed', String(color === current))
+          if (color) choice.style.setProperty('--cdx-model-tint', palette[color][0])
+          else choice.textContent = name
+          choice.addEventListener('click', () => {
+            if (color) colors.set(key, color)
+            else colors.delete(key)
+            try { localStorage.setItem(colorStorageKey, JSON.stringify(Object.fromEntries(colors))) } catch {}
+            closePalette(true)
+            reconcile()
+          })
+          swatches.append(choice)
+        }
+        // Keep the popup inside the native menu for its focus and outside-click checks.
+        if (typeof popup.showPopover === 'function') popup.setAttribute('popover', 'manual')
+        menu.append(popup)
+        popup.showPopover?.()
+        const anchor = button.getBoundingClientRect(), { width, height } = popup.getBoundingClientRect()
+        popup.style.left = Math.max(8, Math.min(anchor.right - width, innerWidth - width - 8)) + 'px'
+        popup.style.top = (anchor.bottom + height + 4 <= innerHeight - 8 ? anchor.bottom + 4 : Math.max(8, anchor.top - height - 4)) + 'px'
+        const listeners = new AbortController()
+        const options = { capture: true, signal: listeners.signal }
+        picker = { key, button, getKey, popup, listeners, previousFocus }
+        button.setAttribute('aria-expanded', 'true')
+        document.addEventListener('pointerdown', event => {
+          if (!popup.contains(event.target) && !button.contains(event.target)) closePalette()
+        }, options)
+        menu.addEventListener('scroll', () => closePalette(), options)
+        window.addEventListener('resize', () => closePalette(), options)
+        swatches.querySelector('[aria-pressed="true"]').focus({ preventScroll: true })
       }
       function reconcileOpeningLists() {
         for (const [list, opening] of openingLists) if (!list.isConnected) {
@@ -92,23 +199,24 @@ window.__ModuleLoader__.load({
           const menu = row.closest('[role="menu"]')
           if (!menu || !row.parentElement?.matches('[data-menu-group]')) continue
           seen.add(row)
-          let star = stars.get(row)
-          if (!star) {
-            star = starButton(() => {
-              const current = row.querySelector('[data-cdx-model-key]')
-              if (current) toggle(current.dataset.cdxModelKey)
-            })
+          let actions = controls.get(row)
+          if (!actions) {
+            const getKey = () => row.querySelector('[data-cdx-model-key]')?.dataset.cdxModelKey
+            const star = starButton(() => { const key = getKey(); if (key) toggle(key) })
+            actions = { star, color: colorButton(getKey) }
             row.setAttribute('data-cdx-model-row', '')
-            stars.set(row, star)
+            controls.set(row, actions)
           }
-          if (row.nextElementSibling !== star) row.after(star)
+          const { star, color } = actions
+          if (row.nextElementSibling !== star || star.nextElementSibling !== color) row.after(star, color)
           const key = label.dataset.cdxModelKey, name = label.dataset.cdxModelName
           paint(star, key, name)
+          paintColor(row, color, key, name)
           const list = byMenu.get(menu) || []
           if (favorites.has(key)) list.push({ key, name, group: label.dataset.cdxModelGroup, row, star })
           byMenu.set(menu, list)
         }
-        for (const [row, star] of stars) if (!seen.has(row)) { star.remove(); row.removeAttribute('data-cdx-model-row'); stars.delete(row) }
+        for (const [row, actions] of controls) if (!seen.has(row)) removeControls(row, actions)
         for (const [menu, entry] of menus) if (!byMenu.get(menu)?.length) { entry.section.remove(); menus.delete(menu) }
         for (const [menu, rows] of byMenu) {
           if (!rows.length) continue
@@ -133,8 +241,9 @@ window.__ModuleLoader__.load({
               choice.setAttribute('role', 'menuitem')
               choice.addEventListener('click', () => item.data.row.click())
               const star = starButton(() => { item.data.star.focus(); toggle(item.data.key) })
-              line.append(choice, star)
-              item = { line, choice, star }; entry.rows.set(data.key, item)
+              const color = colorButton(() => item.data.key)
+              line.append(choice, star, color)
+              item = { line, choice, star, color }; entry.rows.set(data.key, item)
             }
             item.data = data
             if (previous.nextElementSibling !== item.line) previous.after(item.line)
@@ -144,9 +253,17 @@ window.__ModuleLoader__.load({
             item.choice.title = name; item.choice.disabled = data.row.disabled
             item.choice.setAttribute('aria-current', data.row.getAttribute('aria-checked') === 'true' ? 'true' : 'false')
             paint(item.star, data.key, data.name)
+            paintColor(item.line, item.color, data.key, data.name)
           }
         }
+        if (picker && (!picker.button.isConnected || !picker.popup.isConnected || picker.key !== picker.getKey())) closePalette()
         reconcileOpeningLists()
+      }
+      function removeControls(row, { star, color }) {
+        row.removeAttribute('data-cdx-model-row')
+        delete row.dataset.cdxModelColor
+        row.style.removeProperty('--cdx-model-tint')
+        star.remove(); color.remove(); controls.delete(row)
       }
       function onKeyDown(event) {
         // Focus can remain on the trigger when a picker opens without search.
@@ -154,42 +271,57 @@ window.__ModuleLoader__.load({
           && document.getElementById(event.target.getAttribute('aria-controls'))
         const list = controlled && controlled.matches(modelPane) && controlled.querySelector(modelList)
         if (list) openingLists.get(list)?.finish()
-        if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey) return
         const target = event.target
+        if (picker?.popup.contains(target)) {
+          const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1
+            : event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
+            : event.key === 'Tab' ? (event.shiftKey ? -1 : 1) : 0
+          if (event.key === 'Escape' || step) {
+            event.preventDefault(); event.stopPropagation()
+            if (event.key === 'Escape') closePalette(true)
+            else {
+              const choices = [...picker.popup.querySelectorAll('button')]
+              choices[(choices.indexOf(target) + step + choices.length) % choices.length].focus()
+            }
+          }
+          return
+        }
+        if (event.shiftKey) return
         if (event.key === 'Enter' && target.matches?.('.cdx-model-favorite-choice:not(:disabled)')) {
           event.preventDefault(); event.stopPropagation()
           if (!event.repeat) target.click()
           return
         }
         const direction = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
-        if (!direction && event.key !== 'F2') return
-        const controls = target.matches?.('[role="searchbox"][aria-controls]') ? target.getAttribute('aria-controls') : null
-        const menu = controls ? document.getElementById(controls) : target.closest?.('[role="menu"]')
+        if (!direction && event.key !== 'F2' && event.key !== 'F3') return
+        const controlledId = target.matches?.('[role="searchbox"][aria-controls]') ? target.getAttribute('aria-controls') : null
+        const menu = controlledId ? document.getElementById(controlledId) : target.closest?.('[role="menu"]')
         if (!menu || menu.hidden) return
-        const nativeRows = [...menu.querySelectorAll(rowSelector)].filter(row => stars.has(row) && !row.disabled)
+        const nativeRows = [...menu.querySelectorAll(rowSelector)].filter(row => controls.has(row) && !row.disabled)
         if (!nativeRows.length) return
         const search = [...menu.parentElement.querySelectorAll('[role="searchbox"][aria-controls]')]
           .find(input => input.getAttribute('aria-controls') === menu.id)
         const favorites = [...menu.querySelectorAll('.cdx-model-favorite-choice:not(:disabled)')]
-        const choice = target.matches('.cdx-model-star') ? target.previousElementSibling
+        const fromControl = target.matches('.cdx-model-star,.cdx-model-color')
+        const choice = fromControl ? (target.matches('.cdx-model-color') ? target.previousElementSibling?.previousElementSibling : target.previousElementSibling)
           : target === search ? document.getElementById(search.getAttribute('aria-activedescendant')) : target
         const rows = [...favorites, ...nativeRows]
         const index = rows.indexOf(choice)
-        if (event.key === 'F2') {
+        if (event.key === 'F2' || event.key === 'F3') {
           if (index < 0) return
-          const star = choice.nextElementSibling
-          if (!star?.matches('.cdx-model-star')) return
+          const control = event.key === 'F2' ? choice.nextElementSibling : choice.nextElementSibling?.nextElementSibling
+          if (!control?.matches('.cdx-model-star,.cdx-model-color')) return
           event.preventDefault(); event.stopPropagation()
-          if (!event.repeat) star.click()
+          if (!event.repeat) control.click()
           return
         }
         // In search mode the host tracks only its own rows. Intercept steps
         // into/out of favorites and let the host handle ordinary search steps.
         // Without search the host already navigates role=menuitem buttons.
         const next = rows[index < 0 ? (direction > 0 ? 0 : rows.length - 1) : (index + direction + rows.length) % rows.length]
-        const fromStar = target.matches('.cdx-model-star')
         const toFavorite = favorites.includes(next)
-        if (!fromStar && (!search || (!toFavorite && !favorites.includes(choice)) || (target !== search && index < 0))) return
+        if (!fromControl && (!search || (!toFavorite && !favorites.includes(choice)) || (target !== search && index < 0))) return
         event.preventDefault(); event.stopPropagation()
         next.focus()
         if (search && !toFavorite) search.focus()
@@ -200,16 +332,20 @@ window.__ModuleLoader__.load({
           : [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1 && (node.matches?.(changedNodeSelector) || node.querySelector?.(changedNodeSelector))))) schedule()
       })
       observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-checked', 'disabled', 'data-cdx-model-key'] })
-      const onStorage = event => { if (event.key === storageKey || event.key === null) { favorites = readFavorites(); schedule() } }
+      const onStorage = event => {
+        if (event.key === storageKey || event.key === null) { favorites = readFavorites(); schedule() }
+        if (event.key === colorStorageKey || event.key === null) { colors = readColors(); closePalette(true); schedule() }
+      }
       window.addEventListener('storage', onStorage)
       document.addEventListener('keydown', onKeyDown, true)
       reconcile()
       return () => {
         stopped = true; observer.disconnect(); window.removeEventListener('storage', onStorage); css.remove()
         document.removeEventListener('keydown', onKeyDown, true)
+        closePalette()
         for (const opening of openingLists.values()) opening?.finish()
         openingLists.clear()
-        for (const [row, star] of stars) { row.removeAttribute('data-cdx-model-row'); star.remove() }
+        for (const [row, actions] of controls) removeControls(row, actions)
         for (const { section } of menus.values()) section.remove()
       }
     }
