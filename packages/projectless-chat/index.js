@@ -1,4 +1,5 @@
 import { createArchiveProtection, createDirectorySettings } from './core.js'
+import { installRemoteWorkspace } from './remote-workspace.js'
 export const inject = ['webServer', 'connection', 'workspaceRegistry', 'sessions', 'sessionPersistence']
 function respond(res, status, value) {
   res.statusCode = status
@@ -9,6 +10,9 @@ function respond(res, status, value) {
 export function apply(ctx) {
   const settings = createDirectorySettings()
   const protection = createArchiveProtection()
+  ctx.inject(['workspaceController', 'sessionController', 'dshRemote'], (remoteCtx) => {
+    installRemoteWorkspace(remoteCtx, settings)
+  })
   async function archiveUngrouped(id) {
     const registry = ctx.workspaceRegistry
     const header = ctx.sessions.get(id)?.header ?? (await ctx.sessionPersistence.stat(id))?.header

@@ -69,6 +69,47 @@ window.__ModuleLoader__.load({
         try { localStorage.setItem(storageKey, JSON.stringify([...favorites])) } catch {}
         reconcile()
       }
+      function findModelSearch(menu) {
+        return [...menu.parentElement.querySelectorAll('[role="searchbox"][aria-controls]')]
+          .find(input => input.getAttribute('aria-controls') === menu.id)
+      }
+      function syncVisibleModelHighlight(menu, search) {
+        const top = menu.getBoundingClientRect().top + menu.clientTop
+        const bottom = top + menu.clientHeight
+        const rows = [...menu.querySelectorAll(rowSelector)].filter(row => !row.disabled)
+        const highlighted = document.getElementById(search.getAttribute('aria-activedescendant'))
+        const inView = (row, fully) => {
+          const bounds = row.getBoundingClientRect()
+          const heading = row.parentElement.querySelector(':scope > [data-menu-group-heading]')
+          const visibleTop = Math.max(top, heading?.getBoundingClientRect().bottom ?? top)
+          return fully ? bounds.top >= visibleTop && bounds.bottom <= bottom : bounds.bottom > visibleTop && bounds.top < bottom
+        }
+        if (rows.includes(highlighted) && inView(highlighted, true)) return
+        const visible = rows.find(row => inView(row, true)) ?? rows.find(row => inView(row, false))
+        if (!visible || visible === highlighted) return
+        // The native row's focus handler updates the model that Enter and Tab select.
+        visible.focus({ preventScroll: true })
+        search.focus({ preventScroll: true })
+      }
+      function removeFavorite(menu, item) {
+        const scrollTop = menu.scrollTop
+        const search = findModelSearch(menu)
+        if (item.line.contains(document.activeElement)) {
+          const choices = [...item.line.parentElement.querySelectorAll('.cdx-model-favorite-choice')]
+          const index = choices.indexOf(item.choice)
+          const next = choices.slice(index + 1).find(choice => !choice.disabled)
+          const previous = choices.slice(0, index).findLast(choice => !choice.disabled)
+          const focus = next ?? previous ?? search ?? item.data.row.nextElementSibling
+          // Transfer focus before removing the row so the host keeps the menu open.
+          focus?.focus({ preventScroll: true })
+        }
+        openingLists.get(menu)?.finish()
+        toggle(item.data.key)
+        menu.scrollTop = scrollTop
+        if (search === document.activeElement && !menu.querySelector('.cdx-model-favorite-choice:not(:disabled)')) {
+          syncVisibleModelHighlight(menu, search)
+        }
+      }
       function paint(star, key, label) {
         const selected = favorites.has(key), text = selected ? '★' : '☆'
         if (star.textContent !== text) star.textContent = text
@@ -213,7 +254,7 @@ window.__ModuleLoader__.load({
           paint(star, key, name)
           paintColor(row, color, key, name)
           const list = byMenu.get(menu) || []
-          if (favorites.has(key)) list.push({ key, name, group: label.dataset.cdxModelGroup, row, star })
+          if (favorites.has(key)) list.push({ key, name, group: label.dataset.cdxModelGroup, row })
           byMenu.set(menu, list)
         }
         for (const [row, actions] of controls) if (!seen.has(row)) removeControls(row, actions)
@@ -240,7 +281,7 @@ window.__ModuleLoader__.load({
               line.className = 'cdx-model-favorite-row'; choice.type = 'button'; choice.className = 'cdx-model-favorite-choice'
               choice.setAttribute('role', 'menuitem')
               choice.addEventListener('click', () => item.data.row.click())
-              const star = starButton(() => { item.data.star.focus(); toggle(item.data.key) })
+              const star = starButton(() => removeFavorite(menu, item))
               const color = colorButton(() => item.data.key)
               line.append(choice, star, color)
               item = { line, choice, star, color }; entry.rows.set(data.key, item)
@@ -300,8 +341,7 @@ window.__ModuleLoader__.load({
         if (!menu || menu.hidden) return
         const nativeRows = [...menu.querySelectorAll(rowSelector)].filter(row => controls.has(row) && !row.disabled)
         if (!nativeRows.length) return
-        const search = [...menu.parentElement.querySelectorAll('[role="searchbox"][aria-controls]')]
-          .find(input => input.getAttribute('aria-controls') === menu.id)
+        const search = findModelSearch(menu)
         const favorites = [...menu.querySelectorAll('.cdx-model-favorite-choice:not(:disabled)')]
         const fromControl = target.matches('.cdx-model-star,.cdx-model-color')
         const choice = fromControl ? (target.matches('.cdx-model-color') ? target.previousElementSibling?.previousElementSibling : target.previousElementSibling)

@@ -87,7 +87,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "model-group-label",
     "name": "dsh-asuta-model-group-label",
-    "version": "0.1.13",
+    "version": "0.1.14",
     "title": "输入栏模型分组",
     "rowId": "model-group-label",
     "bundleConfig": false
@@ -111,7 +111,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "projectless-chat",
     "name": "dsh-asuta-projectless-chat",
-    "version": "0.1.21",
+    "version": "0.1.22",
     "title": "无工作区对话",
     "rowId": "projectless-chat",
     "bundleConfig": false

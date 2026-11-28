@@ -1,6 +1,6 @@
 {
   "repository": "Asuta/dsh-cdx-plus",
-  "sourceCommit": "e735911f9deac33a83b4dcfa446db8642705a5f2",
+  "sourceCommit": "dc52cfb6437e61e95e281194cb803746cfa4bd6d",
   "suite": "dsh-asuta-cdx-plus",
   "dshVersion": "0.2.2-rc.5",
   "dshCompatibility": ">=0.2.2-rc.2",
@@ -112,7 +112,7 @@
     {
       "directory": "model-group-label",
       "name": "dsh-asuta-model-group-label",
-      "version": "0.1.13",
+      "version": "0.1.14",
       "title": "输入栏模型分组",
       "rowId": "model-group-label",
       "bundleConfig": false
@@ -136,7 +136,7 @@
     {
       "directory": "projectless-chat",
       "name": "dsh-asuta-projectless-chat",
-      "version": "0.1.21",
+      "version": "0.1.22",
       "title": "无工作区对话",
       "rowId": "projectless-chat",
       "bundleConfig": false
