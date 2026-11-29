@@ -1,6 +1,6 @@
 {
   "repository": "Asuta/dsh-cdx-plus",
-  "sourceCommit": "ddb943288f24ea4f787f2f27ab6aaebc242b52df",
+  "sourceCommit": "78a9bdf604006ddc25352f85afe726e8f28cb767",
   "suite": "dsh-asuta-cdx-plus",
   "dshVersion": "0.2.2-rc.5",
   "dshCompatibility": ">=0.2.2-rc.2",
