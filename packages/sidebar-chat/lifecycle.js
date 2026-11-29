@@ -108,8 +108,14 @@ export function installLifecycle(ctx, { read, isSideHeader, releaseThread }) {
 
   // Another plugin may still hold this function after we unmount. Drain work
   // already accepted by this instance, then skip its storage for new calls.
-  const archive = (id, options = {}) => disposal ? tail.then(() => rawArchive(id, options)) : serial(async () => {
-    await scan()
+  const archiveScope = id => {
+    const row = state.threads[id]
+    const group = state.groups[id]
+    if (group?.phase === 'archived' && archived(id)) return []
+    const children = row && !row.detached ? [] : group?.restoreIds ?? members(id)
+    return [id, ...children].filter(child => !archived(child))
+  }
+  async function archiveInQueue(id, options) {
     const row = state.threads[id]
     if (row && !row.detached) {
       await archiveMember(id, options)
@@ -127,6 +133,10 @@ export function installLifecycle(ctx, { read, isSideHeader, releaseThread }) {
       if (!archived(id)) await dropGroup(id)
       throw error
     }
+  }
+  const archive = (id, options = {}) => disposal ? tail.then(() => rawArchive(id, options)) : serial(async () => {
+    await scan()
+    await archiveInQueue(id, options)
   })
   const restore = id => disposal ? tail.then(() => rawRestore(id)) : serial(async () => {
     await scan()
@@ -162,6 +172,22 @@ export function installLifecycle(ctx, { read, isSideHeader, releaseThread }) {
 
   const service = {
     ready,
+    archiveScopes(ids) {
+      return serial(async () => {
+        await scan()
+        return ids.map(id => archiveScope(id))
+      })
+    },
+    archiveConfirmed(id, confirmedIds) {
+      return serial(async () => {
+        await scan()
+        const scope = archiveScope(id)
+        if (scope.some(child => !confirmedIds.includes(child))) {
+          throw new Error('联动归档的侧边对话有变化，请重新确认。')
+        }
+        if (scope.length) await archiveInQueue(id, {})
+      })
+    },
     forgetArchive: rawRestore,
     subscribeDetached(listener) {
       detachedListeners.add(listener)

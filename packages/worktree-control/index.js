@@ -4,12 +4,15 @@ import { lstat } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { EnvironmentTerminals } from './terminal-jobs.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { DELETE_CHECK_TIMEOUT_MS, managedWorktrees } from './managed.js'
 
 export const name = 'dsh-asuta-worktree-control'
-export const inject = ['webServer', 'connection', 'agents', 'sessionController', 'sessionQuery', 'workingDirectory', 'subprocess', 'sandbox', 'sandboxPolicy', 'workspaceRegistry']
+export const inject = ['webServer', 'connection', 'agents', 'sessionController', 'sessionQuery', 'workingDirectory', 'subprocess', 'sandbox', 'sandboxPolicy', 'workspaceRegistry', 'storageDomain']
 
 const ACTIONS = new Set(['capability', 'catalog', 'create', 'fork-capability', 'switch', 'handoff', 'branch', 'archive', 'restore', 'delete-archive', 'pin', 'retention', 'inspect', 'stage', 'unstage', 'discard', 'commit', 'push', 'pull-request', 'setup', 'environment-action', 'environment-save', 'environment-delete', 'environment-select', 'location-kind'])
 for (const action of ['environment-menu', 'terminal-jobs', 'terminal-claim', 'terminal-bind', 'terminal-stop', 'fork-start', 'fork-jobs', 'fork-retry', 'fork-abandon']) ACTIONS.add(action)
+const MANAGED_ACTIONS = new Set(['managed-list', 'managed-delete-plan', 'managed-delete', 'managed-delete-start', 'managed-delete-status', 'managed-recovery', 'managed-recover'])
+for (const action of MANAGED_ACTIONS) ACTIONS.add(action)
 const FORK_BLOCKED = '工作树准备就绪后即可发送消息；如创建失败，可放弃工作树并打开已创建的对话。'
 const validSessionId = id => typeof id === 'string' && /^[\w-]{1,128}$/.test(id)
 
@@ -50,14 +53,25 @@ export function apply(ctx) {
   const visibleSetup = (agent, operation) => withSetupRunner((cwd, script, execute, signal) =>
     terminals.enqueue(agent.id, '初始化环境', cwd, script, execute, { signal }).done, operation)
   const repositories = new Set()
+  const managed = managedWorktrees(ctx, { signal: lifecycle.signal, terminals, pendingForks, repositories })
+  ctx.on('working-directory/access', async ({ agent, path }, next) => {
+    await managed.guard(agent, path)
+    return next()
+  })
+  ctx.on('agent/pre-step', async ({ agent }, next) =>
+    await managed.blocksStep(agent) ? { kind: 'reject' } : next())
   // The native fork allocates its own ID. Capture it when the session is
   // announced, before it can appear in another client's session list.
   ctx.on('session/created', session => {
+    managed.observeCreation(session)
     const job = creatingFork.getStore()
     if (!job || job.childId || !session.header.isSeeded || session.header.origin === 'subagent') return
     job.childId = session.id
     pendingForks.set(session.id, job)
   }, { prepend: true })
+  ctx.on('session/event', (session, event) => {
+    if (event.type === 'working-directory/change') managed.observeDirectory(session.id, event.data.cwd)
+  })
   ctx.on('agent/created', ({ agent }) => {
     if (!pendingForks.has(agent.id)) return
     // Native prompt, steer and plugin callers all enter the durable inbox here.
@@ -200,7 +214,7 @@ export function apply(ctx) {
             for (const tree of candidates) {
               if (stop.aborted || terminals.using(tree.path) || tree.sessionIds.some(isInUse)) continue
               job.members = new Set(tree.sessionIds)
-              const shouldRetain = () => stop.aborted || terminals.using(tree.path) || [...job.members].some(isInUse)
+              const shouldRetain = () => stop.aborted || managed.deletingPath(tree.path) || terminals.using(tree.path) || [...job.members].some(isInUse)
               try {
                 const workingDirectory = ctx.workingDirectory
                 const prepareRemoval = async () => {
@@ -234,13 +248,14 @@ export function apply(ctx) {
   // The registry has already saved the archive and stopped activity. Do not
   // return the cleanup promise: the native registry awaits event listeners.
   ctx.on('workspace/session-archived', ({ sessionId }) => {
-    if (lifecycle.signal.aborted || archiveJobs.has(sessionId)) return
+    if (lifecycle.signal.aborted || archiveJobs.has(sessionId) || managed.deletingSession(sessionId)) return
     const job = { members: new Set(), restoring: new Set() }
     job.done = Promise.resolve().then(() => cleanArchivedWorktrees(sessionId, job))
       .catch(warnArchiveCleanup).finally(() => archiveJobs.delete(sessionId))
     archiveJobs.set(sessionId, job)
   })
   ctx.on('workspace/session-unarchiving', async ({ sessionId }) => {
+    if (managed.deletingSession(sessionId)) throw new Error('工作树正在删除，请稍后再恢复对话。')
     const pending = []
     for (const [ownerId, job] of archiveJobs) {
       // Restores that arrive before discovery are seen when membership is read
@@ -253,6 +268,7 @@ export function apply(ctx) {
   ctx.effect(() => async () => {
     lifecycle.abort()
     await Promise.allSettled([...archiveJobs.values()].map(job => job.done))
+    await managed.close()
   }, 'worktree-control: lifecycle')
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/worktree-control/terminal',
     handler: async (req, res) => {
@@ -265,7 +281,7 @@ export function apply(ctx) {
     path: '/worktree-control/api',
     handler: async (req, res) => {
       const send = (status, value) => {
-        if (res.writableEnded) return
+        if (res.writableEnded || res.destroyed) return
         res.statusCode = status
         res.setHeader('content-type', 'application/json; charset=utf-8')
         res.setHeader('cache-control', 'no-store')
@@ -284,6 +300,25 @@ export function apply(ctx) {
           chunks.push(chunk)
         }
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+        if (MANAGED_ACTIONS.has(action)) {
+          if (!body || typeof body !== 'object') throw new Error('无效的工作树请求。')
+          if (['managed-recovery', 'managed-recover'].includes(action) && !validSessionId(body.sessionId)) throw new Error('无效的会话 ID。')
+          if (action === 'managed-list' || action === 'managed-delete-plan') {
+            const client = new AbortController()
+            const disconnect = () => client.abort()
+            const deadline = AbortSignal.timeout(action === 'managed-list' ? 12000 : DELETE_CHECK_TIMEOUT_MS)
+            res.once('close', disconnect)
+            try {
+              const value = await managed.handle(action, body, AbortSignal.any([client.signal, deadline]))
+              return send(200, { ok: true, value })
+            } catch (error) {
+              if (deadline.aborted) throw new Error(action === 'managed-list'
+                ? '读取工作树超时，请刷新重试。' : '核对关联对话超时，请重试。')
+              throw error
+            } finally { res.off('close', disconnect) }
+          }
+          return send(200, { ok: true, value: await managed.handle(action, body) })
+        }
         if (action === 'location-kind') {
           const path = body?.path
           if (typeof path !== 'string' || path.length > 2048) throw new Error('无效的目录。')

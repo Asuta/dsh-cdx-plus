@@ -1,6 +1,6 @@
 {
   "name": "dsh-asuta-worktree-control",
-  "version": "0.1.23",
+  "version": "0.1.24",
   "type": "module",
   "description": "Create Git worktrees for DSH chats with .worktreeinclude, multiple environments, setup scripts and visible terminal commands. · 为 DSH 对话创建 Git 工作树，支持 .worktreeinclude、多份环境、setup 脚本和可见终端命令。",
   "main": "index.js",
@@ -16,6 +16,10 @@
   "files": [
     "index.js",
     "git.js",
+    "managed.js",
+    "project-permission.js",
+    "project-permission.ps1",
+    "session-location.js",
     "terminal-jobs.js",
     "terminal-client.mjs",
     "terminal-input.js",

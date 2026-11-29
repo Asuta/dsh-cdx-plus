@@ -1193,15 +1193,34 @@ function showComment(edit = null) {
     hideComment()
     hideBar()
   })
+  let composing = false
+  let compositionEndedAt = -Infinity
+  field.addEventListener('compositionstart', () => {
+    composing = true
+    compositionEndedAt = -Infinity
+  })
+  field.addEventListener('compositionend', (event) => {
+    composing = false
+    compositionEndedAt = event.timeStamp
+  })
+  field.addEventListener('keyup', () => { compositionEndedAt = -Infinity })
+  field.addEventListener('blur', () => {
+    composing = false
+    compositionEndedAt = -Infinity
+  })
   field.addEventListener('keydown', (event) => {
-    if (event.isComposing || event.keyCode === 229) return
+    // Guard a late Enter that confirmed an IME candidate. A fresh Escape must
+    // still work immediately after composition was ended by a pointer action.
+    const justConfirmed = event.key === 'Enter' && event.timeStamp - compositionEndedAt < 32
+    compositionEndedAt = -Infinity
+    if (composing || justConfirmed || event.isComposing || event.keyCode === 229) return
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       event.stopPropagation()
       submit()
-    } else if (event.key === 'Escape') {
+    } else if (event.key === 'Escape' && !event.repeat) {
       event.preventDefault()
-      hideComment()
+      hideBar()
     }
   })
 }
@@ -1259,7 +1278,8 @@ function onDocumentMouseUp(event) {
 
 function onDocumentKeyUp(event) {
   if (event.key === 'Escape') {
-    hideBar()
+    // The annotation field owns Escape; an IME can end before this keyup.
+    if (commentNode === null) hideBar()
     return
   }
   if (event.shiftKey || event.key === 'Shift') {

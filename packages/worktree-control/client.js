@@ -31,6 +31,9 @@ window.__ModuleLoader__.load({
       '.wt-action-editor{margin-top:8px}.wt-action-head{display:flex;align-items:center;gap:6px;margin-bottom:6px}.wt-action-head input{flex:1}.wt-panel .wt-command{display:block;width:100%;min-height:76px;resize:vertical;font:12px/1.6 ui-monospace,Consolas,monospace}',
       '@media(max-width:420px){.wt-create{grid-template-columns:1fr}.wt-create .wt-wide{grid-column:auto}}',
       '.wt-command-anchor{position:relative;-webkit-app-region:no-drag}.wt-command-trigger{display:flex;align-items:center;gap:3px;height:30px;padding:4px 7px!important;color:inherit;font:inherit;cursor:pointer}.wt-command-trigger .wt-icon{width:16px;height:16px}.wt-command-menu{position:fixed;z-index:150;width:264px;max-width:calc(100vw - 16px);overflow:auto;padding:8px;border:1px solid var(--dsw-alias-border-l2,#444);border-radius:12px;background:var(--dsw-specific-sidebar-fill,#242424);box-shadow:0 12px 36px #0005;color:var(--dsw-alias-label-primary,#eee);font:13px/1.5 var(--dsw-font-family,system-ui),sans-serif;-webkit-app-region:no-drag}.wt-command-caption{padding:4px 8px 8px;color:var(--dsw-alias-label-secondary,#aaa);overflow-wrap:anywhere}.wt-menu-item{display:flex;align-items:center;gap:8px;width:100%;padding:8px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}.wt-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff12)}.wt-menu-item:disabled{opacity:.5;cursor:default}.wt-command-menu .wt-icon{width:15px;height:15px;flex:none}.wt-command-menu p{margin:6px 8px}.wt-command-menu .wt-error{padding:6px 8px;font-size:12px;max-height:120px;overflow:auto}.wt-command-footer{border-top:1px solid var(--dsw-alias-border-l2,#444);margin-top:6px;padding-top:5px}.wt-running-dot{width:6px;height:6px;border-radius:50%;background:#7ea7fa}.wt-active-command{display:flex;align-items:center;border-top:1px solid var(--dsw-alias-border-l2,#444);margin-top:5px}.wt-menu-stop{border:0;background:transparent;color:var(--dsw-alias-label-secondary,#aaa);font:inherit;white-space:nowrap;cursor:pointer;padding:6px}.wt-command-anchor button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#7ea7fa);outline-offset:1px}',
+      '.wt-management{max-width:900px;margin-inline:auto;padding:24px clamp(12px,3vw,36px);color:var(--dsw-alias-label-primary)}.wt-management button,.wt-recovery button,.wt-delete-dialog button{padding:5px 9px;cursor:pointer;color:inherit;background:transparent;border:1px solid var(--dsw-alias-border-l2,#7775);border-radius:7px;font:inherit}.wt-management button:hover,.wt-recovery button:hover,.wt-delete-dialog button:hover{background:var(--dsw-alias-interactive-bg-hover,#8882)}.wt-management button:disabled,.wt-recovery button:disabled,.wt-delete-dialog button:disabled{opacity:.55;cursor:default}',
+      '.wt-management header,.wt-management summary,.wt-managed-row,.wt-managed-actions{display:flex;align-items:center;gap:10px}.wt-management header{justify-content:space-between;margin-bottom:10px}.wt-management header h2{font-size:17px;margin:0}.wt-management summary{padding:15px 0;cursor:pointer;list-style:none;font-weight:600}.wt-management summary::-webkit-details-marker{display:none}.wt-management summary::after{content:"›";display:block;font-size:19px}.wt-management details[open]>summary::after{transform:rotate(90deg)}.wt-management summary :first-child,.wt-managed-info{flex:1;min-width:0;overflow-wrap:anywhere}.wt-managed-repo{border-block-start:1px solid var(--dsw-alias-border-l2,#8884)}.wt-managed-row{padding:10px 0 10px 16px;border-top:1px solid var(--dsw-alias-border-l2,#8884)}.wt-managed-info strong{display:block}.wt-managed-path,.wt-managed-meta{font-size:12px;color:var(--dsw-alias-label-secondary,#888);overflow-wrap:anywhere}.wt-managed-actions{flex:none}.wt-managed-count{font-weight:650!important;white-space:nowrap}.wt-managed-delete svg{display:block;width:17px;height:17px}.wt-managed-sessions{margin:0 0 8px;padding-inline-start:35px;overflow-wrap:anywhere}.wt-managed-error{display:block;color:var(--dsw-alias-state-danger-primary,#db6464);overflow-wrap:anywhere}',
+      '.wt-delete-dialog{width:min(440px,calc(100vw - 40px));max-height:calc(100dvh - 40px);box-sizing:border-box;padding:20px;border:1px solid var(--dsw-alias-border-l2,#8886);border-radius:13px;color:var(--dsw-alias-label-primary,CanvasText);background:var(--dsw-specific-sidebar-fill,Canvas);-webkit-app-region:no-drag}.wt-delete-dialog::backdrop{background:#0007}.wt-delete-dialog h2{font-size:17px;margin:0;overflow-wrap:anywhere}.wt-delete-dialog footer,.wt-recovery div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}.wt-delete-dialog .wt-managed-danger{background:var(--dsw-alias-state-danger-primary,#b94242);color:white}.wt-recovery{padding:10px 12px;margin-block:6px;border:1px solid var(--dsw-alias-border-l2,#8886);border-radius:9px;background:var(--dsw-specific-sidebar-fill,Canvas);font-size:13px}.wt-recovery div{justify-content:flex-start;margin-top:6px}@media(max-width:580px){.wt-managed-row{flex-wrap:wrap}.wt-managed-actions{margin-inline-start:auto}}',
     ].join('\n')
 
     async function call(action, body, signal) {
@@ -43,7 +46,234 @@ window.__ModuleLoader__.load({
       return result.value
     }
 
-    function useSnapshot(store) { return React.useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot) }
+    function useSnapshot(store) {
+      const subscribe = React.useCallback(listener => store.subscribe(listener), [store])
+      const getSnapshot = React.useCallback(() => store.getSnapshot(), [store])
+      return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+    }
+
+    function deletionFlow() {
+      const controller = new AbortController(), listeners = new Set(), starting = new Map(), errors = new Map()
+      let remote = { jobs: [] }, snapshot = [], refreshTask, timer
+      const publish = () => {
+        const jobs = new Map(remote.jobs.map(job => [job.path, job]))
+        for (const [path, job] of errors) jobs.set(path, job)
+        for (const [path, job] of starting) jobs.set(path, job)
+        snapshot = [...jobs.values()]
+        for (const listener of listeners) listener()
+      }
+      function adopt(value) {
+        if (controller.signal.aborted || remote.generation === value.generation && value.revision < remote.revision) return
+        const previous = new Map(remote.jobs.map(job => [job.id, job]))
+        let finished = false
+        for (const job of value.jobs) {
+          if (errors.get(job.path)?.id === job.id) errors.delete(job.path)
+          if (job.state !== 'pending' && (previous.get(job.id)?.state === 'pending' || starting.get(job.path)?.id === job.id)) finished = true
+        }
+        remote = value
+        publish()
+        if (finished) window.dispatchEvent(new Event('wt-managed-changed'))
+      }
+      const signal = () => AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+      function schedule() {
+        clearTimeout(timer)
+        if (!controller.signal.aborted && remote.jobs.some(job => job.state === 'pending')) {
+          timer = setTimeout(() => refresh().catch(() => {}), 750)
+        }
+      }
+      function refresh() {
+        return refreshTask ??= call('managed-delete-status', {}, signal()).then(adopt).finally(() => {
+          refreshTask = undefined
+          schedule()
+        })
+      }
+      return {
+        subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
+        getSnapshot: () => snapshot,
+        refresh,
+        async start(repo, plan, permissionFor) {
+          const { path, title, createdAt, confirmation } = plan
+          if (starting.has(path) || remote.jobs.some(job => job.path === path && job.state === 'pending')) return
+          const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+          const job = { id, path, title, createdAt, state: 'pending' }
+          errors.delete(path)
+          starting.set(path, job)
+          publish()
+          try {
+            adopt(await call('managed-delete-start', { id, repo, path, title, createdAt, confirmation, permissionFor }, signal()))
+          } catch (cause) {
+            if (controller.signal.aborted) return
+            // The host may have accepted the job before the response was lost.
+            await refresh().catch(() => {})
+            if (!remote.jobs.some(other => other.id === id || other.path === path && other.state === 'pending')) {
+              errors.set(path, { ...job, state: 'failed', error: cause.message || '未能确认后台删除请求，请刷新后重试。' })
+              if (errors.size > 32) errors.delete(errors.keys().next().value)
+            }
+          } finally {
+            starting.delete(path)
+            if (!controller.signal.aborted) { publish(); schedule() }
+          }
+        },
+        dispose() { controller.abort(); clearTimeout(timer); listeners.clear() },
+      }
+    }
+
+    function ManagedSettings({ ctx, deletions }) {
+      const sessions = useSnapshot(ctx.sessions.list)
+      const jobs = useSnapshot(deletions)
+      const [data, setData] = React.useState(null), [error, setError] = React.useState(''), [busy, setBusy] = React.useState(false)
+      const [dialog, setDialog] = React.useState(null), [expanded, setExpanded] = React.useState(null)
+      const modal = React.useRef(null), lifetime = React.useRef(null), pendingPlan = React.useRef(null), loadVersion = React.useRef(0)
+      const title = (id, titles) => sessions.byId[id]?.title || titles?.[id] || sessions.byId[id]?.displayTitle || '未命名对话'
+      async function load(signal) {
+        const version = ++loadVersion.current
+        const deadline = AbortSignal.timeout(15000)
+        try {
+          const stop = signal ? AbortSignal.any([signal, deadline]) : deadline
+          const [value] = await Promise.all([call('managed-list', {}, stop), deletions.refresh()])
+          if (!stop.aborted && version === loadVersion.current) setData(value)
+        } catch (error) {
+          if (signal?.aborted || version !== loadVersion.current) return
+          if (deadline.aborted) throw new Error('读取工作树超时，请刷新重试。')
+          throw error
+        }
+      }
+      React.useEffect(() => {
+        const controller = new AbortController()
+        lifetime.current = controller
+        const refresh = () => load(controller.signal).catch(cause => { if (!controller.signal.aborted) setError(cause.message) })
+        refresh()
+        window.addEventListener('wt-managed-changed', refresh)
+        return () => { controller.abort(); window.removeEventListener('wt-managed-changed', refresh) }
+      }, [deletions])
+      React.useEffect(() => {
+        if (dialog && modal.current && !modal.current.open) modal.current.showModal()
+      }, [dialog])
+      async function perform(operation, phase = true) {
+        const signal = lifetime.current?.signal
+        setBusy(phase); setError('')
+        try { await operation(signal) }
+        catch (cause) { if (!signal?.aborted) setError(cause.message) }
+        finally { if (!signal?.aborted) setBusy(false) }
+      }
+      const showPlan = (repo, { path, title }, permissionFor) => {
+        setDialog({ repo, path, title, permissionFor })
+        return perform(async signal => {
+          const request = new AbortController(), deadline = AbortSignal.timeout(50000)
+          pendingPlan.current = request
+          const stop = AbortSignal.any([request.signal, deadline, ...(signal ? [signal] : [])])
+          try {
+            const { plan } = await call('managed-delete-plan', { repo, path }, stop)
+            if (!stop.aborted) setDialog({ repo, path, title, plan, permissionFor })
+          } catch (cause) {
+            if (request.signal.aborted || signal?.aborted) return
+            if (deadline.aborted) throw new Error('核对关联对话超时，请重试。')
+            throw cause
+          } finally { pendingPlan.current = null }
+        }, 'plan')
+      }
+      const remove = () => {
+        const { repo, plan, permissionFor } = dialog
+        setDialog(null)
+        setError('')
+        void deletions.start(repo, plan, permissionFor)
+      }
+      const closeDialog = () => {
+        pendingPlan.current?.abort()
+        setDialog(null); setError('')
+        if (error && dialog.plan) perform(load)
+      }
+      const plan = dialog?.plan
+      const hidden = new Map(jobs.filter(job => job.state !== 'failed').map(job => [job.path, job.createdAt]))
+      const groups = data?.groups.map(group => ({ ...group, trees: group.trees.filter(tree => !hidden.has(tree.path) || hidden.get(tree.path) !== tree.createdAt) }))
+      const pending = jobs.filter(job => job.state === 'pending').length
+      const latest = jobs.at(-1)
+      const latestSuccess = !pending && latest?.state === 'deleted' ? latest : null
+      const sessionList = ({ sessionIds, titles }) => h('ul', { className: 'wt-managed-sessions' }, sessionIds.map(id => h('li', { key: id }, title(id, titles))))
+      return h('section', { className: 'wt-management', 'aria-label': '托管的工作树' },
+        h('header', null, h('h2', null, '托管的工作树'), h('button', { type: 'button', disabled: busy || !data && !error, onClick: () => perform(load) }, '刷新')),
+        data?.unavailable?.length ? h('p', { className: 'wt-managed-meta' }, '部分仓库暂时不可访问：', data.unavailable.join('、')) : null,
+        data?.estimated ? h('p', { className: 'wt-managed-meta' }, '部分历史对话的目录尚未复核，对话数量可能变化。删除前会重新确认。') : null,
+        error && !dialog ? h('p', { role: 'alert', className: 'wt-managed-error' }, error) : null,
+        pending ? h('p', { role: 'status', className: 'wt-managed-meta' }, jobs.some(job => job.state === 'pending' && job.authorizing)
+          ? '请在运行 DSH 的 Windows 电脑上确认项目授权。' : '正在后台删除 ' + pending + ' 棵工作树…') : null,
+        latestSuccess ? h('p', { role: 'status' }, latestSuccess.archivedCount
+          ? '工作树已删除，已归档 ' + latestSuccess.archivedCount + ' 个对话。' : '工作树已删除。') : null,
+        jobs.filter(job => job.error).slice(-4).map(job => h('div', { key: job.id, role: 'alert', className: 'wt-managed-error' }, '「' + job.title + '」：' + job.error,
+          job.permissionRepo ? h('button', { type: 'button', disabled: !!busy, onClick: () => showPlan(job.permissionRepo, job, job.id) }, '为此项目长期授权并重试') : null)),
+        !groups ? !error && h('p', { role: 'status' }, '正在读取工作树…') : !groups.length ? h('p', null, '没有托管的工作树。') :
+          groups.map(group => h('details', { key: group.path, className: 'wt-managed-repo' },
+            h('summary', { title: group.path }, h('span', null, group.title), h('span', { className: 'wt-managed-meta' }, group.trees.length + ' 个工作树')),
+            group.trees.map(tree => h(React.Fragment, { key: tree.path },
+              h('div', { className: 'wt-managed-row' },
+                h('div', { className: 'wt-managed-info' }, h('strong', null, tree.title, tree.pinned ? ' · 已固定' : ''), h('span', { className: 'wt-managed-path' }, tree.path)),
+                h('div', { className: 'wt-managed-actions' },
+                  h('button', { className: 'wt-managed-count', type: 'button', disabled: !tree.sessionIds.length,
+                    'aria-expanded': expanded === tree.path, onClick: () => setExpanded(expanded === tree.path ? null : tree.path) },
+                  tree.unknown ? tree.sessionIds.length + ' 个未归档对话 · 待复核' : tree.sessionIds.length + ' 个未归档对话'),
+                  h('button', { className: 'wt-managed-delete', type: 'button', disabled: busy || !!tree.blocked,
+                    title: tree.blocked || '删除工作树', 'aria-label': '删除工作树：' + tree.title,
+                    onClick: () => showPlan(group.path, tree) },
+                  h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, 'aria-hidden': true },
+                    h('path', { d: 'M3 6h18m-16 0 1 14h12l1-14M9 6V3h6v3m-5 4v6m4-6v6' }))))),
+              expanded === tree.path ? sessionList(tree) : null)))),
+        dialog ? h('dialog', { ref: modal, className: 'wt-delete-dialog', 'aria-labelledby': 'wt-delete-title',
+          onCancel: event => { event.preventDefault(); closeDialog() } },
+          h('h2', { id: 'wt-delete-title' }, '删除工作树「' + (plan?.title ?? dialog.title) + '」？'),
+          dialog.permissionFor ? h('p', null, '将为当前 Windows 账号长期授权：', h('strong', null, dialog.repo), '。权限由项目内其他文件夹和工作树继承。请在本机 Windows 窗口确认；取消不会删除工作树。') : null,
+          h('p', null, '移除工作树目录，保留可恢复快照。'),
+          h('p', { className: 'wt-managed-meta' }, '快照分别保留 Git 暂存区和磁盘上的改动；其他未被工作树包含规则选中的忽略文件会随目录删除。'),
+          busy === 'plan' ? h('p', { role: 'status' }, '正在核对关联对话…历史对话较多时可能需要几十秒。') : null,
+          plan?.archiveIds.length ? h(React.Fragment, null,
+            h('p', null, '删除会将当前未归档的对话一起归档。'),
+            plan.archiveIds.length > plan.sessionIds.length ? h('p', null, '其中包括随主对话一起归档的侧边对话。') : null,
+            h('details', null, h('summary', null, '受影响：' + plan.archiveIds.length + ' 个对话'),
+              sessionList({ sessionIds: plan.archiveIds, titles: plan.titles }))) : null,
+          plan?.blocked || plan?.unknown || error ? h('p', { role: 'alert', className: 'wt-managed-error' },
+            error || plan.blocked || '暂时无法确认全部对话的工作目录。') : null,
+          h('footer', null,
+            h('button', { type: 'button', autoFocus: true, onClick: closeDialog }, '取消'),
+            !busy && (!plan || plan.unknown) ? h('button', { type: 'button', onClick: () => showPlan(dialog.repo, dialog, dialog.permissionFor) }, '重新核对') : null,
+            plan ? h('button', { className: 'wt-managed-danger', type: 'button', disabled: Boolean(busy || plan.blocked || plan.unknown),
+              onClick: remove }, dialog.permissionFor ? '继续到 Windows 确认授权' : plan.archiveIds.length ? '归档 ' + plan.archiveIds.length + ' 个对话并删除工作树' : '删除工作树') : null)) : null)
+    }
+
+    function ManagedRecovery({ ctx, sessionId }) {
+      const { archivedSessionIds } = useSnapshot(ctx.workspaces.list)
+      const archived = archivedSessionIds.includes(sessionId)
+      const [pending, setPending] = React.useState(null), [busy, setBusy] = React.useState(false), [error, setError] = React.useState('')
+      const entry = !archived && pending?.id === sessionId ? pending.entry : null
+      React.useEffect(() => {
+        if (archived || !sessionId) return
+        const controller = new AbortController()
+        const refresh = () => call('managed-recovery', { sessionId }, controller.signal)
+          .then(value => { if (!controller.signal.aborted) setPending({ id: sessionId, entry: value }) }, () => {})
+        refresh()
+        window.addEventListener('wt-managed-changed', refresh)
+        window.addEventListener('focus', refresh)
+        return () => { controller.abort(); window.removeEventListener('wt-managed-changed', refresh); window.removeEventListener('focus', refresh) }
+      }, [sessionId, archived])
+      React.useEffect(() => {
+        if (!entry) return
+        const blocks = ctx.conversation.blocks
+        const store = blocks.storeFor(sessionId)
+        if (store.getSnapshot()) return
+        const block = { reason: '请先选择恢复工作树或在主项目继续。' }
+        blocks.set(sessionId, block)
+        return () => { if (store.getSnapshot() === block) blocks.set(sessionId, undefined) }
+      }, [ctx, sessionId, entry?.path])
+      async function recover(choice) {
+        setBusy(true); setError('')
+        try { await call('managed-recover', { sessionId, choice }); setPending(current => current?.id === sessionId ? null : current) }
+        catch (cause) { setError(cause.message) }
+        finally { setBusy(false) }
+      }
+      return entry ? h('aside', { className: 'wt-recovery', 'aria-label': '恢复工作树', title: entry.path },
+        h('strong', null, entry.partial ? '原工作树移除未完成。快照仍可恢复；请先移走原路径上的残留文件，或在主项目继续。' : '原工作树已删除。请选择继续使用的目录。'),
+        h('div', null, h('button', { type: 'button', disabled: busy, onClick: () => recover('worktree') }, '恢复工作树'),
+          h('button', { type: 'button', disabled: busy, onClick: () => recover('project') }, '在主项目继续')),
+        error ? h('span', { role: 'alert', className: 'wt-managed-error' }, error) : null) : null
+    }
     const terminalManagers = new WeakMap()
     const environmentPages = new Set()
     const liveJob = job => ['preparing', 'waiting', 'running'].includes(job.status)
@@ -1145,6 +1375,13 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'workspaces', 'uiWorkspace', 'layout', 'conversation'],
       apply(ctx) {
         const forks = forkFlow(ctx)
+        const deletions = deletionFlow()
+        ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({ name: 'settings.section', id: 'worktree-control', order: 85,
+          label: () => '工作树' }, () => h(ManagedSettings, { ctx, deletions }))), 'worktree-control: managed settings')
+        ctx.effect(() => () => deletions.dispose(), 'worktree-control: background delete status')
+        ctx.effect(() => ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({ name: 'conversation.input.dock', id: 'worktree-control.recovery', order: -50,
+          inject: sessionId => ({ recoverySessionId: sessionId }) },
+          ({ recoverySessionId }) => h(ManagedRecovery, { key: recoverySessionId, ctx, sessionId: recoverySessionId }))), 'worktree-control: worktree recovery')
         ctx.effect(() => () => forks.dispose(), 'worktree-control: fork lifecycle')
         ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: FORK_PANEL }, () => h(ForkProgressPage, { forks }))), 'worktree-control: fork progress page')
         ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: FORK_PANEL }, () => h(ForkProgressSeats, { ctx, forks }))), 'worktree-control: fork progress seats')

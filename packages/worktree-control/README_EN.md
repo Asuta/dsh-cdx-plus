@@ -4,6 +4,10 @@ A DSH right-sidebar panel for managing Git worktrees. Switching a worktree only 
 
 ## Features
 
+- If Windows denies the sandbox write grant for a project's root, Settings keeps the checkout and offers a project-specific retry. Confirm the full path on the Windows host to grant the current account inheritable take-ownership permission, without changing existing owners. The grant persists for sibling worktrees. Retried deletions still check conversations and run in the original sandbox. Cancelling leaves permissions unchanged.
+
+- Settings → Worktrees groups plugin-managed worktrees by repository and counts unarchived conversations using each directory. The list uses the host's directory summaries and indicates when some historical conversations have not been verified. Before deletion, the plugin checks the current directories and lists any side chats that will be archived with their parent. After confirmation, the row disappears immediately while the plugin saves a snapshot, archives the conversations, and rechecks before removing the checkout in the background. If an operation fails, Settings shows the reason and lists the checkout again if it remains.
+- Unarchiving preserves access to chat history. To continue after a managed checkout was deleted in Settings, choose to restore the snapshot or use the primary checkout. Multiple conversations can reuse the same restored worktree.
 - Create a detached worktree from HEAD or a local/remote branch, optionally creating a new branch.
 - The branch button below an assistant reply offers a regular fork in the current workspace or a fork in a new worktree. A pending fork appears immediately above its source in the workspace list and hides when the source row is hidden. The progress page shows history copy, checkout, and directory switching. Setup keeps running when you switch conversations or reload the page. The worktree copies uncommitted changes by default and accepts messages once ready.
 - If setup fails, retry from the progress page or abandon the worktree and open the existing fork. A copy failure rolls back the incomplete worktree; if only the directory switch failed, retry uses the worktree already prepared.
@@ -48,11 +52,11 @@ Refresh the DSH web app after installation. The user performs final desktop-app 
 - Worktrees default to .agents/worktrees/ in the primary checkout. A different absolute root can be configured in the panel for future worktrees.
 - State and archive refs are stored in the repository's Git common directory under dsh-worktree-control/ and refs/dsh-worktree-control/archive/.
 - Snapshots preserve tracked changes, non-ignored untracked files, reachable commits, and files explicitly listed in .worktreeinclude. Other ignored files are excluded.
-- Worktrees with submodules or unresolved conflicts cannot be archived. Targets are checked before archive, restore, and snapshot deletion.
+- Worktrees with submodules, unresolved conflicts, or sparse checkouts cannot be archived. Targets are checked before archive, restore, and snapshot deletion.
 - Setup scripts run only after an explicit user choice. Pull request creation requires an installed and authenticated GitHub CLI (gh).
 - Handoff copies changes relative to the common ancestor without modifying the source checkout or moving the target branch. The target must be clean and accept the changes without conflicts; imported changes are staged.
 - Directory changes use DSH's working-directory service and preserve conversation and sidebar-tab identity. Existing processes keep their original directories.
-- Snapshots do not preserve the original staged/unstaged boundary. Restoration uses a detached HEAD; create a branch in the panel before pushing.
+- New snapshots restore the original Git index independently of the files on disk. Older snapshots only contain the disk state and stage those changes on restore. Restoration uses a detached HEAD; create a branch in the panel before pushing.
 - Automatic cleanup reports when no safe candidate is available instead of forcibly deleting a worktree.
 
 ## Development

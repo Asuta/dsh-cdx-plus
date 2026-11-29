@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import ignore from 'ignore'
 import { parse as parseToml } from 'smol-toml'
+import { deniedProjectGrant } from './project-permission.js'
 
 const execute = promisify(execFile)
 const COMMAND_CONTEXT = new AsyncLocalStorage()
@@ -14,6 +15,7 @@ const SETUP_RUNNER = new AsyncLocalStorage()
 const LIMIT = 8 * 1024 * 1024
 const MAX_SNAPSHOT_BYTES = 512 * 1024 * 1024
 const LOCKS = new Map()
+const pendingSnapshots = new Set()
 const GIT_ENV_KEYS = [
   'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY',
   'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT',
@@ -27,6 +29,8 @@ function envForGit(extra = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => allowed.some(name => name.toLowerCase() === key.toLowerCase())))
   Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', ...extra })
   for (const key of GIT_ENV_KEYS) if (!(key in extra)) delete env[key]
+  // The host subprocess service can inherit the count while dropping its indexed keys.
+  env.GIT_CONFIG_COUNT ??= '0'
   return env
 }
 
@@ -34,6 +38,7 @@ export async function git(cwd, args, options = {}) {
   const runtime = COMMAND_CONTEXT.getStore()
   const gitArgs = ['--no-pager', '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...args]
   if (runtime) return runManagedCommand(runtime, cwd, ['git', ...gitArgs], options)
+  if (options.validateBeforeSpawn) await options.validateBeforeSpawn()
   if (options.beforeSpawn?.() === false) return
   if (options.consumeStdout) {
     const child = spawn('git', gitArgs, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: envForGit(options.env), timeout: options.timeout ?? 30000 })
@@ -47,7 +52,7 @@ export async function git(cwd, args, options = {}) {
     } finally { if (child.exitCode === null && !child.signalCode) child.kill() }
   }
   const { stdout } = await execute('git', gitArgs, {
-    cwd, windowsHide: true, encoding: 'utf8', timeout: options.timeout ?? 30000,
+    cwd, windowsHide: true, encoding: 'utf8', timeout: options.timeout ?? 30000, signal: options.signal,
     maxBuffer: options.maxBuffer ?? LIMIT, env: envForGit(options.env),
   })
   return stdout
@@ -64,6 +69,10 @@ async function runManagedCommand(runtime, cwd, argv, options = {}) {
     const command = [await runtime.ctx.subprocess.resolveExecutable(argv[0], undefined, signal), ...argv.slice(1)]
     const wrapped = runtime.policy.mode === 'danger-full-access' ? command : (await runtime.ctx.sandbox.confine(command, { ...runtime.policy, mode: runtime.policy.mode }, signal)).argv
     signal.throwIfAborted()
+    if (options.validateBeforeSpawn) {
+      await options.validateBeforeSpawn()
+      signal.throwIfAborted()
+    }
     if (options.beforeSpawn?.() === false) return
     child = runtime.ctx.subprocess.spawn({
       argv: wrapped, cwd, env: envForGit(options.env), signal,
@@ -77,7 +86,10 @@ async function runManagedCommand(runtime, cwd, argv, options = {}) {
     const allowed = options.allowedExitCodes ?? [0]
     if (outcome.exitCode === null || !allowed.includes(outcome.exitCode)) {
       const detail = stderr.text.trim() || stdout?.text.trim() || ''
-      throw new Error(argv[0] + ' command failed (' + (outcome.signal ?? outcome.exitCode) + '): ' + detail.slice(-4000))
+      const error = new Error(argv[0] + ' command failed (' + (outcome.signal ?? outcome.exitCode) + '): ' + detail.slice(-4000))
+      if (process.platform === 'win32' && runtime.policy.mode === 'workspace-write' && !stderr.lossy
+        && deniedProjectGrant(outcome.exitCode, stderr.text, runtime.policy.workspaceRoot)) error.deniedRoot = runtime.policy.workspaceRoot
+      throw error
     }
     if (stdout?.lossy || stderr.lossy) throw new Error('工作树命令输出超过大小上限。')
     return stdout?.text
@@ -87,8 +99,9 @@ async function runManagedCommand(runtime, cwd, argv, options = {}) {
   }
 }
 
-export function withCommandContext(ctx, session, operation, signal) {
-  const policy = ctx.sandboxPolicy.resolve({ session })
+export function withCommandContext(ctx, session, operation, signal, workspaceRoot) {
+  const resolved = ctx.sandboxPolicy.resolve({ session })
+  const policy = workspaceRoot === undefined ? resolved : { ...resolved, workspaceRoot }
   return COMMAND_CONTEXT.run({ ctx, session, policy, signal }, operation)
 }
 
@@ -152,17 +165,26 @@ export async function withRepoLock(key, operation) {
   }
 }
 
-export async function repository(cwd) {
-  const root = resolve((await git(cwd, ['rev-parse', '--show-toplevel'])).trim())
-  const commonDir = resolve(root, (await git(root, ['rev-parse', '--git-common-dir'])).trim())
-  const canonicalRoot = await realpath(root)
-  const canonicalCommon = await realpath(commonDir)
+export async function repository(cwd, options) {
+  const paths = (await git(cwd, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'], options)).trim().split(/\r?\n/)
+  let root, commonDir
+  if (paths.length === 2 && paths.every(isAbsolute)) [root, commonDir] = paths
+  else {
+    // Older Git versions can echo the unrecognized path-format option.
+    root = resolve((await git(cwd, ['rev-parse', '--show-toplevel'], options)).trim())
+    commonDir = resolve(root, (await git(root, ['rev-parse', '--git-common-dir'], options)).trim())
+  }
+  return canonicalRepository(root, commonDir)
+}
+
+async function canonicalRepository(root, commonDir) {
+  const [canonicalRoot, canonicalCommon] = await Promise.all([realpath(root), realpath(commonDir)])
   return { root: canonicalRoot, commonDir: canonicalCommon, stateDir: resolve(canonicalCommon, 'dsh-worktree-control') }
 }
 
-export async function listWorktrees(cwd) {
-  const info = await repository(cwd)
-  const raw = await git(info.root, ['worktree', 'list', '--porcelain', '-z'])
+export async function listWorktrees(cwd, options) {
+  const info = await repository(cwd, options)
+  const raw = await git(info.root, ['worktree', 'list', '--porcelain', '-z'], options)
   const rows = []
   let row = {}
   for (const field of raw.split('\0')) {
@@ -371,6 +393,15 @@ function activeMap(trees, state) {
   return Object.entries(state.worktrees).filter(([path, record]) => paths.has(keyPath(path))).map(([path, record]) => ({ ...record, ...paths.get(keyPath(path)), managed: true }))
 }
 
+export async function managedCatalog(info) {
+  const state = await loadState(info)
+  const primary = info.worktrees.find(tree => !tree.bare)
+  return { path: primary?.path ?? info.root, commonDir: info.commonDir,
+    trees: activeMap(info.worktrees, state).filter(tree => !tree.bare && !samePath(tree.path, primary?.path ?? info.root)),
+    archives: state.archives.filter(record => !record.deletedAt && !record.restoredAt && !pendingSnapshots.has(record.id)),
+  }
+}
+
 export async function overview(cwd, sessionId, options = {}) {
   const info = await listWorktrees(cwd)
   const state = await loadState(info)
@@ -394,7 +425,7 @@ export async function overview(cwd, sessionId, options = {}) {
     retentionLimit: state.retentionLimit,
     worktreeRoot: state.worktreeRoot || resolve(primary?.path ?? info.root, '.agents', 'worktrees'),
     worktrees: rows,
-    archives: state.archives.filter(item => !item.restoredAt && !item.deletedAt).sort((a, b) => b.archivedAt.localeCompare(a.archivedAt)),
+    archives: state.archives.filter(item => !item.restoredAt && !item.deletedAt && !pendingSnapshots.has(item.id)).sort((a, b) => b.archivedAt.localeCompare(a.archivedAt)),
     sessionId,
   }
 }
@@ -606,73 +637,171 @@ export async function handoffWorktree(cwd, target, sessionId) {
   })
 }
 
-async function snapshotWorktree(info, state, tree, options = {}) {
-  const root = resolve(tree.path)
-  const indexed = await git(root, ['ls-files', '--stage', '-z'])
-  isSnapshotSafe(indexed)
-  if (await git(root, ['ls-files', '-u', '-z'])) throw new Error('此工作树存在未解决的合并冲突，暂不能归档。')
-  const head = (await git(root, ['rev-parse', '--verify', 'HEAD'])).trim()
-  const id = randomUUID()
-  const indexPath = resolve(info.stateDir, 'index-' + id)
+async function snapshotLocation(root) {
+  const fields = (await git(root, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir', '--git-path', 'index', 'HEAD'])).trim().split(/\r?\n/)
+  const [top, commonDir, source, head] = fields
+  if (fields.length === 4 && [top, commonDir, source].every(isAbsolute) && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) {
+    return { ...await canonicalRepository(top, commonDir), source, head }
+  }
+  const [repo, indexPath, commit] = await Promise.all([
+    repository(root), git(root, ['rev-parse', '--git-path', 'index']), git(root, ['rev-parse', '--verify', 'HEAD']),
+  ])
+  return { ...repo, source: resolve(root, indexPath.trim()), head: commit.trim() }
+}
+
+async function snapshotTrees(info, root, location, expected) {
+  const { source, head } = location ?? await snapshotLocation(root)
+  if (expected && head !== expected.head) return null
+  const indexPath = resolve(info.stateDir, 'index-' + randomUUID())
   await mkdir(info.stateDir, { recursive: true })
   try {
     const env = { GIT_INDEX_FILE: indexPath }
-    await git(root, ['read-tree', head], { env })
+    await copyFile(source, indexPath).catch(error => { if (error.code !== 'ENOENT') throw error })
+    const indexed = await git(root, ['ls-files', '-t', '--stage', '-z'], { env })
+    if (/(?:^|\0)S /.test(indexed)) throw new Error('此工作树启用了稀疏检出，暂不能归档。')
+    const stage = indexed.replace(/(^|\0)[A-Z] /g, '$1')
+    isSnapshotSafe(stage)
+    if (/(?:^|\0)\d+ [0-9a-f]+ [123]\t/.test(stage)) throw new Error('此工作树存在未解决的合并冲突，暂不能归档。')
+    const indexTree = (await git(root, ['write-tree'], { env })).trim()
+    if (expected && indexTree !== expected.indexTree) return null
+    // Use the index tree without its stat cache, which could hide unstaged edits.
+    await rm(indexPath, { force: true })
+    await git(root, ['read-tree', '--reset', indexTree], { env })
     await git(root, ['add', '-A', '--', '.'], { env, timeout: 120000 })
     const forced = await collectFiles(root, await includedPaths(root))
     if (forced.length) await git(root, ['add', '-f', '--', ...forced.map(file => ':(literal)' + file.path)], { env, timeout: 120000 })
+    // An equal tree also proves that the already-validated modes (including no gitlinks) are unchanged.
+    if (!expected) isSnapshotSafe(await git(root, ['ls-files', '--stage', '-z'], { env }))
     const snapshotTree = (await git(root, ['write-tree'], { env })).trim()
-    const commit = (await git(root, ['commit-tree', snapshotTree, '-p', head, '-m', 'DSH 工作树归档 ' + id])).trim()
-    // Preparing a snapshot can take time. Honor a restore or new activity
-    // before publishing it and removing the checkout.
-    if (options.shouldRetain?.()) return null
-    const ref = 'refs/dsh-worktree-control/archive/' + id
-    await git(root, ['update-ref', ref, commit])
-    const includedFiles = forced.map(file => file.path)
-    const record = {
-      id, path: root, branch: tree.branch || '', head, snapshotCommit: commit, snapshotRef: ref,
-      archivedAt: new Date().toISOString(), sessionIds: addSession(tree, options.sessionId), includedFiles,
-    }
-    state.archives.push(record)
+    return { head, indexTree, snapshotTree, includedFiles: forced.map(file => file.path) }
+  } finally { await rm(indexPath, { force: true }) }
+}
+
+async function saveSnapshot(info, state, tree, options, location) {
+  const root = resolve(tree.path)
+  const data = await snapshotTrees(info, root, location)
+  const { head, indexTree, snapshotTree } = data
+  const id = randomUUID()
+  const index = (await git(root, ['commit-tree', indexTree, '-p', head, '-m', 'DSH 工作树暂存区 ' + id])).trim()
+  const commit = (await git(root, ['commit-tree', snapshotTree, '-p', head, '-p', index, '-m', 'DSH 工作树归档 ' + id])).trim()
+  if (options.shouldRetain?.()) return null
+  const ref = 'refs/dsh-worktree-control/archive/' + id
+  await git(root, ['update-ref', ref, commit])
+  const record = {
+    ...data, id, path: root, branch: tree.branch || '', snapshotCommit: commit, snapshotRef: ref,
+    archivedAt: new Date().toISOString(), sessionIds: addSession(tree, options.sessionId),
+    ...(options.beforeRemoval ? { pendingRemoval: true, checkoutCreatedAt: tree.createdAt } : {}),
+  }
+  state.archives.push(record)
+  try { await saveState(info, state) }
+  catch (error) { await dropSnapshotRef(info, record); throw error }
+  if (record.pendingRemoval) pendingSnapshots.add(id)
+  return record
+}
+
+async function dropSnapshotRef(info, record) {
+  const runtime = COMMAND_CONTEXT.getStore()
+  await COMMAND_CONTEXT.run(runtime && { ...runtime, signal: undefined }, () =>
+    git(info.root, ['update-ref', '-d', record.snapshotRef, record.snapshotCommit]))
+}
+
+async function discardSnapshot(info, state, record) {
+  state.archives = state.archives.filter(item => item.id !== record.id)
+  await saveState(info, state)
+  await dropSnapshotRef(info, record)
+}
+
+export async function snapshotCheckoutStatus(info, record) {
+  if (!await lstat(record.path).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error))) return 'missing'
+  if (!info.worktrees.some(tree => samePath(record.path, tree.path) && !tree.prunable)) return 'partial'
+  const target = await snapshotLocation(record.path).catch(() => null)
+  if (!target || !samePath(target.root, record.path) || !samePath(target.commonDir, info.commonDir)) return 'partial'
+  return await matchesSnapshot(info, record, target) ? 'intact' : 'partial'
+}
+
+async function matchesSnapshot(info, record, location) {
+  const current = await snapshotTrees(info, record.path, location, record).catch(() => null)
+  return current !== null && current.snapshotTree === record.snapshotTree
+}
+
+export async function reconcilePendingRemoval(cwd, commonDir, id) {
+  return withRepoLock(commonDir, async () => {
+    const info = await listWorktrees(cwd)
+    if (!samePath(info.commonDir, commonDir)) return false
+    const state = await loadState(info)
+    const record = state.archives.find(item => item.id === id && !item.deletedAt && !item.restoredAt)
+    if (!record || pendingSnapshots.has(id)) return false
+    if (!record.pendingRemoval && record.checkoutStatus !== 'intact') return false
+    const checkout = state.worktrees[record.path]
+    if (!checkout || (record.checkoutCreatedAt ? checkout.createdAt !== record.checkoutCreatedAt : checkout.createdAt > record.archivedAt)) return false
+    if (!record.pendingRemoval) return info.worktrees.some(tree => samePath(tree.path, record.path) && !tree.prunable)
+    if (await snapshotCheckoutStatus(info, record) !== 'intact') return false
+    delete record.pendingRemoval
+    record.checkoutStatus = 'intact'
     await saveState(info, state)
-    let undoDirectory, removalStarted = false
-    const rollback = async () => {
-      try { await undoDirectory?.() }
-      finally {
-        state.archives.pop()
-        await saveState(info, state)
-        // Compensation keeps the same sandbox policy even if the operation has been cancelled.
-        const runtime = COMMAND_CONTEXT.getStore()
-        await COMMAND_CONTEXT.run(runtime && { ...runtime, signal: undefined }, () => git(info.root, ['update-ref', '-d', ref, commit]))
-      }
-    }
-    try {
-      if (!options.shouldRetain?.()) {
-        undoDirectory = await options.prepareRemoval?.()
-        await git(info.root, ['worktree', 'remove', '--force', '--', root], { timeout: 120000, beforeSpawn: () => {
-          // Executable resolution and sandbox setup can yield. Check right at launch.
+    return true
+  })
+}
+
+async function removeSnapshotCheckout(info, state, record, options) {
+  let undoDirectory, removalStarted = false
+  const rollback = async () => {
+    try { await undoDirectory?.() }
+    finally { await discardSnapshot(info, state, record) }
+  }
+  try {
+    if (!options.shouldRetain?.()) {
+      undoDirectory = await options.prepareRemoval?.()
+      await git(info.root, ['worktree', 'remove', '--force', '--', record.path], {
+        timeout: 120000,
+        // Wait for sandbox preparation before checking the files one last time.
+        validateBeforeSpawn: record.pendingRemoval ? async () => {
+          if (!options.shouldRetain?.() && await snapshotCheckoutStatus(info, record) !== 'intact') {
+            throw new Error('工作树文件已变化，未移除目录。请刷新后重试。')
+          }
+        } : undefined,
+        beforeSpawn: () => {
           if (options.shouldRetain?.()) return false
           removalStarted = true
           return true
-        } })
-      }
-    } catch (error) {
-      if (!removalStarted) {
-        await rollback()
-        throw error
-      }
-      record.removeError = error.message
-      await saveState(info, state)
-      throw new Error('快照已保存，但移除工作树失败；可以稍后重试清理。快照编号：' + id)
+        },
+      })
     }
+  } catch (error) {
     if (!removalStarted) {
       await rollback()
-      return null
+      throw error
     }
-    delete state.worktrees[root]
-    await saveState(info, state)
-    return record
-  } finally { await rm(indexPath, { force: true }) }
+    delete record.pendingRemoval
+    record.removeError = error.message
+    const runtime = COMMAND_CONTEXT.getStore()
+    const status = await COMMAND_CONTEXT.run(runtime && { ...runtime, signal: undefined }, async () => {
+      const fresh = await listWorktrees(info.root)
+      return snapshotCheckoutStatus(fresh, record)
+    }).catch(() => 'partial')
+    record.checkoutStatus = status
+    if (status === 'missing') delete state.worktrees[record.path]
+    const detail = status === 'intact' ? '原工作树及其 Git 内容仍在，可取消归档后继续使用。' : '快照已保留，可用于恢复。'
+    const failure = Object.assign(new Error('移除工作树失败。' + detail + '快照编号：' + record.id, { cause: error }), { checkoutStatus: status })
+    try { await saveState(info, state) }
+    catch (stateError) { failure.message += ' 未能更新工作树记录：' + stateError.message }
+    throw failure
+  }
+  if (!removalStarted) { await rollback(); return null }
+  delete record.pendingRemoval
+  delete state.worktrees[record.path]
+  try { await saveState(info, state) }
+  catch (error) {
+    // The checkout is already gone: keep its ref and journal even if this write fails.
+    throw Object.assign(new Error('工作树目录已删除，快照已保留，但未能更新工作树记录。快照编号：' + record.id, { cause: error }),
+      { checkoutStatus: 'missing' })
+  }
+  return record
+}
+
+async function snapshotWorktree(info, state, tree, options) {
+  const record = await saveSnapshot(info, state, tree, options)
+  return record && removeSnapshotCheckout(info, state, record, options)
 }
 
 async function treeBusy(record, isAgentActive) {
@@ -688,7 +817,9 @@ async function prune(info, state, options = {}) {
   const trees = activeMap((await listWorktrees(info.root)).worktrees, state)
   const warnings = []
   while (trees.length > limit) {
-    const candidates = trees.filter(tree => !tree.pinned && !samePath(tree.path, options.currentPath || '')).sort((a, b) => (a.lastUsedAt || a.createdAt || '').localeCompare(b.lastUsedAt || b.createdAt || ''))
+    const candidates = trees.filter(tree => !tree.pinned && !samePath(tree.path, options.currentPath || '')
+      && !state.archives.some(record => pendingSnapshots.has(record.id) && samePath(record.path, tree.path)))
+      .sort((a, b) => (a.lastUsedAt || a.createdAt || '').localeCompare(b.lastUsedAt || b.createdAt || ''))
     let selected
     for (const candidate of candidates) if (options.isAgentActive && !(await treeBusy(candidate, options.isAgentActive))) { selected = candidate; break }
     if (!selected) { warnings.push('已达到保留上限，但其余工作树均已固定、正在使用或无法判断是否空闲；未自动删除。'); break }
@@ -700,36 +831,93 @@ async function prune(info, state, options = {}) {
 }
 
 export async function archiveWorktree(cwd, path, options = {}) {
-  const info = await listWorktrees(cwd)
-  return withRepoLock(info.commonDir, async () => {
+  const commonDir = options.expectedCommonDir ?? (await repository(cwd)).commonDir
+  async function validate(info, record) {
     const state = await loadState(info)
     const normalized = resolve(path)
     const tree = info.worktrees.find(item => samePath(item.path, normalized))
     if (!tree || !state.worktrees[tree.path]) throw new Error('只能归档由工作树控制插件创建的工作树。')
+    if (state.archives.some(item => pendingSnapshots.has(item.id) && item.id !== record?.id && samePath(tree.path, item.path))) throw new Error('工作树正在删除。')
+    let location
+    if (options.beforeRemoval) {
+      if (tree === info.worktrees.find(item => !item.bare) || tree.bare || tree.locked || tree.prunable) throw new Error('这棵工作树当前不能删除。')
+      if (info.worktrees.some(item => item !== tree && inside(tree.path, item.path))) throw new Error('目录下还有其他 Git 工作树，请先处理它们。')
+      if (!record) {
+        location = await snapshotLocation(tree.path)
+        if (!samePath(location.root, tree.path) || !samePath(location.commonDir, info.commonDir)) throw new Error('工作树目录已变化，请刷新后重试。')
+      }
+    }
     if (samePath(tree.path, options.currentPath || '')) throw new Error('请先把当前对话切换到其他目录，再归档这棵工作树。')
     if (state.worktrees[tree.path].pinned) throw new Error('此工作树已固定；取消固定后才能归档。')
     if (await treeBusy(state.worktrees[tree.path], options.isAgentActive)) throw new Error('此工作树正被另一个活动对话使用，暂不能归档。')
-    return snapshotWorktree(info, state, { ...state.worktrees[tree.path], ...tree }, options)
+    return { state, tree: { ...state.worktrees[tree.path], ...tree }, location }
+  }
+  const { info, prepared } = await withRepoLock(commonDir, async () => {
+    const fresh = await listWorktrees(cwd)
+    if (!samePath(fresh.commonDir, commonDir)) throw new Error('工作树所在仓库已变化。')
+    const { state, tree, location } = await validate(fresh)
+    const prepared = options.beforeRemoval ? await saveSnapshot(fresh, state, tree, options, location) : await snapshotWorktree(fresh, state, tree, options)
+    return { info: fresh, prepared }
   })
+  if (!options.beforeRemoval || !prepared) return prepared
+  try {
+    // Workspace archive/unarchive operations can themselves be waiting for this Git lock.
+    await options.beforeRemoval(prepared, info)
+    await options.checkRemoval?.(prepared, info)
+    return await withRepoLock(info.commonDir, async () => {
+      const fresh = await listWorktrees(cwd)
+      if (!samePath(fresh.commonDir, info.commonDir)) throw new Error('工作树所在仓库已变化。')
+      const { state, tree } = await validate(fresh, prepared)
+      const record = state.archives.find(item => item.id === prepared.id && item.pendingRemoval)
+      if (!record || tree.head !== record.head || tree.createdAt !== prepared.checkoutCreatedAt) {
+        throw new Error('工作树文件已变化，未移除目录。请刷新后重试。')
+      }
+      return removeSnapshotCheckout(fresh, state, record, options)
+    })
+  } catch (error) {
+    if (!error.checkoutStatus) await withRepoLock(info.commonDir, async () => {
+      const state = await loadState(info)
+      const record = state.archives.find(item => item.id === prepared.id && item.pendingRemoval)
+      if (record) await discardSnapshot(info, state, record)
+    })
+    throw error
+  } finally { pendingSnapshots.delete(prepared.id) }
 }
 
 export async function restoreArchive(cwd, id, options = {}) {
-  const info = await listWorktrees(cwd)
-  return withRepoLock(info.commonDir, async () => {
+  const initial = await listWorktrees(cwd)
+  return withRepoLock(initial.commonDir, async () => {
+    const info = options.reuse ? await listWorktrees(cwd) : initial
+    if (!samePath(info.commonDir, initial.commonDir)) throw new Error('原项目的仓库已变化，无法安全恢复。')
     const state = await loadState(info)
-    const archive = state.archives.find(item => item.id === id && !item.restoredAt && !item.deletedAt)
+    const archive = state.archives.find(item => item.id === id && !item.deletedAt && !pendingSnapshots.has(item.id))
     if (!archive) throw new Error('找不到可恢复的快照。')
     const destination = resolve(archive.path)
     const runtime = COMMAND_CONTEXT.getStore()
     if (runtime && runtime.policy.mode !== 'danger-full-access' && !inside(runtime.policy.workspaceRoot, destination)) throw new Error('恢复目录超出当前对话可写范围，请先调整权限。')
+    if (archive.restoredAt) {
+      if (!options.reuse) throw new Error('找不到可恢复的快照。')
+      const restored = state.worktrees[destination]
+      if (restored?.restoredFrom === id && info.worktrees.some(tree => samePath(tree.path, destination) && !tree.prunable)) {
+        const target = await repository(destination)
+        if (!samePath(target.root, destination) || !samePath(target.commonDir, info.commonDir)) throw new Error('恢复的工作树目录已变化。')
+        if (options.sessionId && !restored.sessionIds?.includes(options.sessionId)) {
+          restored.sessionIds = addSession(restored, options.sessionId)
+          await saveState(info, state)
+        }
+        return restored
+      }
+    }
     if (await lstat(destination).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error))) throw new Error('原工作树路径已被占用，请先移走该目录：' + destination)
     const commit = (await git(info.root, ['rev-parse', '--verify', '--end-of-options', archive.snapshotRef + '^{commit}'])).trim()
     await mkdir(dirname(destination), { recursive: true })
-    await git(info.root, ['worktree', 'add', '--detach', '--', destination, commit], { timeout: 120000 })
+    const stale = info.worktrees.some(tree => samePath(tree.path, destination) && tree.prunable && !tree.locked)
+    await git(info.root, ['worktree', 'add', '--detach', ...(stale ? ['--force'] : []), '--', destination, commit], { timeout: 120000 })
     try {
       await git(destination, ['reset', '--soft', archive.head])
-      // Ignored configuration belongs on disk, never in the next user commit.
-      if (archive.includedFiles?.length) await git(destination, ['rm', '--cached', '--quiet', '--', ...archive.includedFiles.map(path => ':(literal)' + path)])
+      if (archive.indexTree) await git(destination, ['read-tree', commit + '^2^{tree}'])
+      // Legacy snapshots stored only the disk tree and staged its changes on restore.
+      else if (archive.includedFiles?.length) await git(destination, ['rm', '--cached', '--quiet', '--', ...archive.includedFiles.map(path => ':(literal)' + path)])
       archive.restoredAt = new Date().toISOString()
       state.worktrees[destination] = {
         path: destination, branch: '', head: archive.head, createdAt: archive.archivedAt,
@@ -748,7 +936,7 @@ export async function deleteArchive(cwd, id) {
   const info = await listWorktrees(cwd)
   return withRepoLock(info.commonDir, async () => {
     const state = await loadState(info)
-    const archive = state.archives.find(item => item.id === id && !item.restoredAt && !item.deletedAt)
+    const archive = state.archives.find(item => item.id === id && !item.restoredAt && !item.deletedAt && !pendingSnapshots.has(item.id))
     if (!archive) throw new Error('找不到可删除的快照。')
     await git(info.root, ['update-ref', '-d', archive.snapshotRef])
     archive.deletedAt = new Date().toISOString()
