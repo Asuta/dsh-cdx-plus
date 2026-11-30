@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git 分支",
+    "description": "在 DSH 对话输入框查看、检出和管理当前目录的 Git 分支。"
+  }
+}

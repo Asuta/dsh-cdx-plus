@@ -61,6 +61,14 @@ window.__ModuleLoader__.load({
     "bundleConfig": true
   },
   {
+    "directory": "git-branch",
+    "name": "dsh-asuta-git-branch",
+    "version": "0.1.0",
+    "title": "Git 分支",
+    "rowId": "dsh-asuta-git-branch",
+    "bundleConfig": false
+  },
+  {
     "directory": "git-diff",
     "name": "dsh-asuta-git-diff",
     "version": "0.1.10",

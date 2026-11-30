@@ -1,6 +1,6 @@
 {
   "repository": "Asuta/dsh-cdx-plus",
-  "sourceCommit": "78a9bdf604006ddc25352f85afe726e8f28cb767",
+  "sourceCommit": "559f93ef441c80cc65906697b7411246542a62da",
   "suite": "dsh-asuta-cdx-plus",
   "dshVersion": "0.2.2-rc.5",
   "dshCompatibility": ">=0.2.2-rc.2",
@@ -12,6 +12,7 @@
     "packages/dsh-mermaid-renderer",
     "packages/dsh-notify-me",
     "packages/dsh-sidebrowser",
+    "packages/git-branch",
     "packages/git-diff",
     "packages/hide-new-session",
     "packages/history-edit",
@@ -84,6 +85,14 @@
       "title": "内置浏览器",
       "rowId": "dsh-asuta-sidebrowser",
       "bundleConfig": true
+    },
+    {
+      "directory": "git-branch",
+      "name": "dsh-asuta-git-branch",
+      "version": "0.1.0",
+      "title": "Git 分支",
+      "rowId": "dsh-asuta-git-branch",
+      "bundleConfig": false
     },
     {
       "directory": "git-diff",

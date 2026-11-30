@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git Branches",
+    "description": "View, check out and manage Git branches for the current conversation directly from the DSH composer."
+  }
+}

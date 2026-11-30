@@ -136,6 +136,11 @@
       name: 'dsh-asuta-sidebrowser'
 
 - insert:
+    - id: "dsh-asuta-git-branch"
+      name: "dsh-asuta-git-branch"
+      config: {}
+
+- insert:
     - id: local-git-diff
       name: "dsh-asuta-git-diff"
       config: {}

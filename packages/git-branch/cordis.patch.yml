@@ -1,0 +1,4 @@
+- insert:
+    - id: "dsh-asuta-git-branch"
+      name: "dsh-asuta-git-branch"
+      config: {}

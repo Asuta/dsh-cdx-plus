@@ -40,7 +40,7 @@ const suite = packages.find(pkg => pkg.name === manifest.suite);
 const featureCount = manifest.features.length;
 if (!suite || !featureCount || packages.length !== featureCount + 1 || Object.keys(suite.dependencies || {}).length !== featureCount) errors.push('Expected one suite and one package per feature');
 const patch = await fs.readFile(path.join(root, 'packages/suite/cordis.patch.yml'), 'utf8');
-const rowIds = [...patch.matchAll(/^\s*- id:\s*([^\s#]+)\s*$/gm)].map(match => match[1]);
+const rowIds = [...patch.matchAll(/^\s*- id:\s*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s#]+))\s*$/gm)].map(match => match[1] ?? match[2] ?? match[3]);
 if (rowIds.length !== featureCount + 1 || new Set(rowIds).size !== rowIds.length) errors.push('Suite must declare independent feature rows plus its own manager');
 for (const feature of manifest.features) {
   const pkg = packages.find(pkg => pkg.name === feature.name);
