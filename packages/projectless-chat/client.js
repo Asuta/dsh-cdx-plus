@@ -35,8 +35,10 @@ window.__ModuleLoader__.load({
     })
     async function request(body, signal) {
       const response = await fetch('/projectless-chat/api', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-projectless-chat': '1' }, body: JSON.stringify(body), signal })
-      const result = await response.json()
-      if (!response.ok || !result.ok) throw Object.assign(new Error(result.error || 'Request failed'), { code: result.code })
+      const text = await response.text()
+      let result
+      try { result = text === '' ? null : JSON.parse(text) } catch { throw new Error(`HTTP ${response.status}: ${text.slice(0, 200) || 'empty response'}`) }
+      if (!response.ok || !result || !result.ok) throw Object.assign(new Error(result?.error || `HTTP ${response.status}`), { code: result?.code })
       return result
     }
     const CSS = [
