@@ -2,6 +2,7 @@ import { createArchiveProtection, createDirectorySettings } from './core.js'
 import { installRemoteWorkspace } from './remote-workspace.js'
 export const inject = ['webServer', 'connection', 'workspaceRegistry', 'sessions', 'sessionPersistence']
 function respond(res, status, value) {
+  if (res.headersSent) return
   res.statusCode = status
   res.setHeader('content-type', 'application/json; charset=utf-8')
   res.setHeader('cache-control', 'no-store')
@@ -30,12 +31,16 @@ export function apply(ctx) {
   }
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path: '/projectless-chat/api',
-    async handler(req, res) {
-      const admission = ctx.connection.admit(req)
-      if (admission.rejection !== undefined) return respond(res, admission.rejection, { ok: false, error: '需要 DSH 身份验证。' })
-      if (req.method !== 'POST') return respond(res, 405, { ok: false, error: 'POST only' })
-      if (req.headers['x-projectless-chat'] !== '1' || (req.headers.origin && req.headers.origin !== ctx.webServer.getOrigin())) return respond(res, 403, { ok: false, error: '不允许跨站请求。' })
+    async handler(req, res, peer) {
       try {
+        // DSH 0.3.0+ admits the route in the webserver and passes the authenticated Peer as the
+        // third handler argument. In that mode ctx.connection.admit(req) is not callable without
+        // also injecting `connection.authentication` (Cordis rejects nested service access).
+        // Older DSH versions pass no peer, so keep their explicit admit() check.
+        const admission = peer !== undefined ? { peer } : ctx.connection.admit(req)
+        if (admission.rejection !== undefined) return respond(res, admission.rejection, { ok: false, error: '需要 DSH 身份验证。' })
+        if (req.method !== 'POST') return respond(res, 405, { ok: false, error: 'POST only' })
+        if (req.headers['x-projectless-chat'] !== '1' || (req.headers.origin && req.headers.origin !== ctx.webServer.getOrigin())) return respond(res, 403, { ok: false, error: '不允许跨站请求。' })
         const chunks = []; let size = 0
         for await (const chunk of req) { size += chunk.length; if (size > 32768) throw new Error('请求过大。'); chunks.push(chunk) }
         const args = JSON.parse(Buffer.concat(chunks).toString('utf8'))
@@ -52,7 +57,10 @@ export function apply(ctx) {
           return respond(res, 200, { ok: true, outcome: await protection.archiveIfUnprotected(args.id, archiveUngrouped) })
         }
         throw new Error('未知操作。')
-      } catch (error) { respond(res, ['CONFLICT', 'PROTECTION_BUSY'].includes(error.code) ? 409 : 400, { ok: false, code: error.code, error: error.message }) }
+      } catch (error) {
+        // Always answer JSON so the browser client never receives an empty body.
+        respond(res, ['CONFLICT', 'PROTECTION_BUSY'].includes(error?.code) ? 409 : 400, { ok: false, code: error?.code, error: error?.message ? error.message : String(error) })
+      }
     },
   }), 'projectless-chat: authenticated directory settings')
 }

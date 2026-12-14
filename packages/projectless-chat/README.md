@@ -1,5 +1,12 @@
 # 独立对话
 
+## 兼容性（0.1.23）
+
+- **DSH 0.3.0-rc.2：已适配。** 0.3.0 起 WebServer 在鉴权后会把已认证的 Peer 作为路由处理器第三个参数传入；私有接口改为优先使用该 Peer，仅在旧版（没有 Peer 参数）时回退到 `ctx.connection.admit(req)`，从而避免 0.3.0 的 Cordis 在未 `inject` `connection.authentication` 时拒绝嵌套服务访问（`cannot get property "connection.authentication" without inject`，会导致接口返回空体 400）。
+- 私有接口 `/projectless-chat/api` 改用外层 try/catch 保证任何失败都返回 JSON；客户端 `request()` 先读取文本再解析 JSON，空响应或非 JSON 响应会显示 `HTTP 状态 + 响应片段`，不再抛出 `Failed to execute 'json' on 'Response': Unexpected end of JSON input`。
+- 已在隔离的 DSH 0.3.0-rc.2 Web 宿主上用真实浏览器实测：点击“新建独立对话”可创建会话并生成 `Documents/DSH/<日期>/new-chat-<后缀>` 默认目录，无报错。
+- **已知限制（0.3.0）**：远程客户端在“工作区”列表看到“未分组”的投影（`remote-workspace.js`）依赖 0.2.x 的 `dshRemote` 服务；该服务在 0.3.0 中已不存在，因此在 0.3.0 上不会启用，本地 Web/桌面端使用不受影响。
+
 在“未分组”和“最近”标题栏仅鼠标悬停时显示官方对话气泡加号“新建独立对话”，点击后移开鼠标即隐藏。两个入口共用创建状态，避免重复点击创建；点击不会折叠“未分组”列表。每次创建全新的原生主会话，不继承历史，也不加入已有工作区。没有最近列表时，在侧栏底部提供备用入口。
 
 新对话的工作区下拉菜单也提供“未分组”，选择后在独立对话默认目录创建会话，并保留当前文字草稿、引用和附件。该选项只用于界面，不创建虚假的工作区。

@@ -145,7 +145,7 @@
     {
       "directory": "projectless-chat",
       "name": "dsh-asuta-projectless-chat",
-      "version": "0.1.22",
+      "version": "0.1.23",
       "title": "无工作区对话",
       "rowId": "projectless-chat",
       "bundleConfig": false
