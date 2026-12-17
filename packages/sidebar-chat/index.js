@@ -892,8 +892,8 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: API_PREFIX,
-    handler: async (req, res) => {
-      const rejection = ctx.connection?.requestRejection?.(req)
+    handler: async (req, res, peer) => {
+      const rejection = peer === undefined ? ctx.connection.requestRejection(req) : peer?.principal?.kind === 'owner' ? undefined : 403
       if (rejection !== undefined) {
         json(res, 403, { ok: false, error: { code: 'forbidden', message: 'forbidden' } })
         return

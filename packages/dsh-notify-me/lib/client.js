@@ -3283,8 +3283,14 @@
     // Pick the host's pending-interaction store: sessionStatus wherever it
     // exists (0.1.6+), else the legacy pendingInteractions map (0.1.2-0.1.5).
     function interactionStore(svc) {
-      if (svc && isStore(svc.sessionStatus)) return { store: svc.sessionStatus, source: "sessionStatus" };
-      if (svc && isStore(svc.pendingInteractions)) return { store: svc.pendingInteractions, source: "pendingInteractions" };
+      // DSH 0.3 makes status a separate Cordis service. Reading through the
+      // parent without a nested injection can throw, even during startup.
+      var status = lookupService("uiSession.sessionStatus");
+      if (isStore(status)) return { store: status, source: "sessionStatus" };
+      try {
+        if (svc && isStore(svc.sessionStatus)) return { store: svc.sessionStatus, source: "sessionStatus" };
+        if (svc && isStore(svc.pendingInteractions)) return { store: svc.pendingInteractions, source: "pendingInteractions" };
+      } catch (e) { /* optional store not ready; bindUiSession retries */ }
       return null;
     }
     // One pending interaction out of one store value; null when this session

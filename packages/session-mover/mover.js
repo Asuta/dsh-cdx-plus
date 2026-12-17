@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { placementBefore, captureOrder, restoreBefore } from './placement.js?v=0.4.1'
 
 const ORIGINAL = Symbol.for('cordis.original')
@@ -42,6 +43,7 @@ export function createMover(ctx, io) {
   const resolver = raw(controller)?.agents
   const commands = raw(controller)?.commands
   const factory = raw(agents)?.factory?.target
+  const disposers = new WeakMap()
   const events = raw(ctx.events)
   const restores = []
   let stopping = false
@@ -106,12 +108,24 @@ export function createMover(ctx, io) {
           return original.call(this, agent, ...rest)
         })
       })
-      patch(factory, 'resumeWith', original => function (context, store, options) {
-        return admitted(options.resumeSessionId, () => original.call(this, context, store, options))
-      })
-      patch(factory, 'createAgent', original => function (context, options) {
-        return admitted(options.sessionId, () => original.call(this, context, options))
-      })
+      // Capture the public disposer by Agent identity. A reopened conversation
+      // has the same id but a different writer, even during rollback.
+      function trackFactory(method, sessionId) {
+        patch(factory, method, original => function (...args) {
+          return admitted(sessionId(...args), async () => {
+            const handle = await original.apply(this, args)
+            if (typeof handle.dispose === 'function') disposers.set(raw(handle.agent), () => handle.dispose())
+            return handle
+          })
+        })
+      }
+      trackFactory('createAgent', (_, options) => options.sessionId)
+      if (typeof factory.resumeWith === 'function') {
+        trackFactory('resumeWith', (_, store, options) => options.resumeSessionId)
+      } else {
+        trackFactory('resume', (_, options) => options.resumeSessionId)
+        trackFactory('createFromData', (_, data) => data.header.id)
+      }
       patch(ctx.get('sessionQuery'), 'observeSession', original => function (id, ...rest) {
         return admitted(id, () => original.call(this, id, ...rest))
       })
@@ -146,7 +160,8 @@ export function createMover(ctx, io) {
   }, 'session-mover: lifecycle admission and transient detach adapter')
 
   function lifecycle(id) {
-    const fibers = new Set([ctx.root.fiber])
+    const root = ctx.constructor.root ? ctx[ctx.constructor.root] : ctx.root
+    const fibers = new Set(root?.fiber ? [root.fiber] : [])
     for (const runtime of ctx.registry.values()) for (const fiber of runtime.fibers) fibers.add(fiber)
     const matches = []
     for (const fiber of fibers) for (const fn of fiber._disposables ?? []) {
@@ -160,7 +175,7 @@ export function createMover(ctx, io) {
     agent = raw(agent)
     if (agent.phase?.kind !== 'idle') throw fail('AGENT_RUNNING', 'Stop the reply or tool execution before moving this conversation')
     snapshotInbox(agent)
-    const dispose = lifecycle(agent.id)
+    const dispose = disposers.get(agent) ?? lifecycle(agent.id)
     const descriptor = Object.getOwnPropertyDescriptor(agent, 'cancel')
     const original = agent.cancel
     // The standard teardown clears the inbox. Keep its durable splices intact instead.
@@ -188,17 +203,27 @@ export function createMover(ctx, io) {
     catch (error) { if (error.code === 'ENOENT') return false; throw error }
   }
 
-  async function transfer(from, to) {
+  async function transfer(from, to, onCreated) {
     if (await exists(to)) throw fail('DESTINATION_EXISTS', 'The destination already contains this conversation')
     await fs.mkdir(path.dirname(to), { recursive: true })
-    try { await fs.rename(from, to) }
-    catch (error) {
-      if (error.code !== 'EXDEV') throw error
-      // Keep the source until the complete copy exists. The transaction's backup
-      // is authoritative if either a copy or source removal fails part way.
-      await fs.cp(from, to, { recursive: true, errorOnExist: true, force: false })
-      await fs.rm(from, { recursive: true })
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await fs.rename(from, to)
+        return onCreated()
+      }
+      catch (error) {
+        if (error.code === 'EXDEV') break
+        // Windows can briefly hold the previous session open on immediate undo.
+        if (process.platform !== 'win32' || attempt >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error
+        await delay(25 * 2 ** attempt)
+        if (await exists(to)) throw fail('DESTINATION_EXISTS', 'The destination already contains this conversation')
+      }
     }
+    // Keep the source until the complete cross-volume copy exists.
+    await fs.mkdir(to)
+    onCreated()
+    await fs.cp(from, to, { recursive: true, errorOnExist: true, force: false })
+    await fs.rm(from, { recursive: true })
   }
 
   const holderOf = id => registry.list().find(workspace => workspace.sessionIds.includes(id)) ?? null
@@ -210,7 +235,7 @@ export function createMover(ctx, io) {
 
   async function transaction(id, workspaceId, position, undoRecord, preserveWorkingDirectory) {
     let source, target, located, destination, backup, indexBackup, originalCwd, createdDir
-    let wasLive = false, unloaded = false, touched = false, inbox = null
+    let wasLive = false, unloaded = false, touched = false, destinationCreated = false, inbox = null
     let originalOrder, pinned, sourceId, effectiveDirectory
     try {
       // Ungrouped is a real source and target: it has no registry record, so it
@@ -285,6 +310,11 @@ export function createMover(ctx, io) {
       }
       located = await io.findSessionFolder(id)
       if (!located) throw fail('NOT_FOUND', 'Session log folder not found')
+      const stored = await persistence.stat(id)
+      if (stored?.location?.kind !== 'jsonl' || stored.formatStatus !== 'current'
+        || path.resolve(stored.location.path) !== path.resolve(located.sessionFolder, 'session.v4.jsonl.zstd')) {
+        throw fail('UNSUPPORTED', 'Cannot safely move this session storage format')
+      }
       if (located.folderName === targetFolder) throw fail('ALREADY_THERE', 'The log is already in that workspace')
       const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       backup = path.join(io.pluginDir(), 'session-backups', `${id}-${stamp}`)
@@ -295,7 +325,9 @@ export function createMover(ctx, io) {
       touched = true
       const rewrite = await io.rewriteSessionCwd(located.sessionFolder, targetPath)
       originalCwd ??= rewrite.previousCwd
-      await transfer(located.sessionFolder, destination)
+      await transfer(located.sessionFolder, destination, () => { destinationCreated = true })
+      const moved = await persistence.stat(id)
+      if (moved?.header.cwd !== targetPath) throw fail('MOVE_FAILED', 'Could not verify the relocated session header')
       io.evictHeaderIndex(registry, id)
       if (target) await target.attachSession(id)
       if (source) await source.detachSession(id)
@@ -350,7 +382,7 @@ export function createMover(ctx, io) {
           if (sessions.get(id)) throw fail('RESTORE_BUSY', 'Cannot restore a log while it remains attached')
           // Both exact paths are derived from the checked UUID and registry paths.
           // Never replace any other conversation or the whole workspace index.
-          if (await exists(destination)) await fs.rm(destination, { recursive: true })
+          if (destinationCreated && await exists(destination)) await fs.rm(destination, { recursive: true })
           if (await exists(located.sessionFolder)) await fs.rm(located.sessionFolder, { recursive: true })
           await fs.cp(backup, located.sessionFolder, { recursive: true, errorOnExist: true, force: false })
           if (target) await target.detachSession(id)

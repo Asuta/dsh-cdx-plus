@@ -641,11 +641,11 @@ export function apply(ctx) {
       ctx.webServer.register({
         kind: 'prefix',
         path: ROUTE,
-        handler: async (req, res) => {
+        handler: async (req, res, peer) => {
           // A destructive route carries the same browser authentication and
           // Host/Origin checks as the shipped ones; an unauthenticated local
           // process must not be able to delete a session with one POST.
-          const rejection = ctx.connection.requestRejection(req)
+          const rejection = peer === undefined ? ctx.connection.requestRejection(req) : peer?.principal?.kind === 'owner' ? undefined : 403
           if (rejection !== undefined) {
             sendJson(res, rejection, { ok: false, error: { code: 'unauthorized', message: 'request rejected' } })
             return

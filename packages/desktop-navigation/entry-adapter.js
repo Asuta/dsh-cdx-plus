@@ -11,7 +11,7 @@ export function installChatNavigation(ctx, openFactory, warn = console.warn, Rea
   const slots = ctx.slots;
   if (typeof slots?.entriesOfSlot !== 'function' || typeof slots?.register !== 'function' || typeof slots?.inject !== 'function' || typeof slots?.subscribe !== 'function' || !React?.createElement || !React?.useMemo) throw new Error('unsupported-chat-registry');
   return slots.inject('conversation.view', () => {
-    let patch = null, stopped = false, changing = false;
+    let patch = null, stopped = false, changing = false, waiting = false;
     function notify() {
       // A disposed, empty, distinct list cell is the public registry mutation
       // that invalidates renderer caches; it never replaces any native cell.
@@ -30,7 +30,10 @@ export function installChatNavigation(ctx, openFactory, warn = console.warn, Rea
         const entry = canonical(slots.entriesOfSlot('conversation.view').find(item => item.options?.id === 'chat'));
         if (patch && patch.entry === entry && entry.component === patch.wrapper) return;
         restore();
-        if (!entry || typeof entry.component !== 'function' || typeof entry.inject !== 'function' || !entry.children || !entry.store) throw new Error('unsupported-chat-entry');
+        // In 0.3 the slot declaration can precede the native Chat registration.
+        waiting = !entry;
+        if (waiting) return;
+        if (typeof entry.component !== 'function' || typeof entry.inject !== 'function' || !entry.children || !entry.store) throw new Error('unsupported-chat-entry');
         const descriptor = Object.getOwnPropertyDescriptor(entry, 'component');
         if (!descriptor || (!descriptor.writable && !descriptor.configurable) || entry.component[OWNED]) throw new Error('unsupported-chat-component');
         const OriginalChat = entry.component;
@@ -48,7 +51,7 @@ export function installChatNavigation(ctx, openFactory, warn = console.warn, Rea
     }
     const unsubscribe = slots.subscribe('conversation.view', reconcile);
     reconcile();
-    if (!patch) { stopped = true; unsubscribe(); throw new Error('chat-wrapper-not-installed'); }
+    if (!patch && !waiting) { stopped = true; unsubscribe(); throw new Error('chat-wrapper-not-installed'); }
     return () => {
       stopped = true; unsubscribe();
       changing = true;

@@ -30,9 +30,9 @@ export function apply(ctx) {
   }
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path: '/projectless-chat/api',
-    async handler(req, res) {
-      const admission = ctx.connection.admit(req)
-      if (admission.rejection !== undefined) return respond(res, admission.rejection, { ok: false, error: '需要 DSH 身份验证。' })
+    async handler(req, res, peer) {
+      const admission = peer === undefined ? ctx.connection.admit(req) : { peer }
+      if (!admission.peer?.principal || admission.rejection !== undefined) return respond(res, admission.rejection ?? 403, { ok: false, error: '需要 DSH 身份验证。' })
       if (req.method !== 'POST') return respond(res, 405, { ok: false, error: 'POST only' })
       if (req.headers['x-projectless-chat'] !== '1' || (req.headers.origin && req.headers.origin !== ctx.webServer.getOrigin())) return respond(res, 403, { ok: false, error: '不允许跨站请求。' })
       try {

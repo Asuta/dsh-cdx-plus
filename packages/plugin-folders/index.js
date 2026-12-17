@@ -46,9 +46,9 @@ export function createLibrary(directory) {
 
 export function apply(ctx) {
   const library = createLibrary(path.join(ctx.profileContext.dir, '.plugin-folders'))
-  ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: route, async handler(req, res) {
+  ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: route, async handler(req, res, peer) {
     const send = (status, body) => { res.writeHead(status, { 'Content-Type':'application/json', 'Cache-Control':'no-store' }); res.end(JSON.stringify(body)) }
-    const rejected = ctx.connection.requestRejection(req)
+    const rejected = peer === undefined ? ctx.connection.requestRejection(req) : peer?.principal?.kind === 'owner' ? undefined : 403
     if (rejected !== undefined) return send(rejected, { error:'denied' })
     try {
       if (req.method === 'GET') return send(200, await library())

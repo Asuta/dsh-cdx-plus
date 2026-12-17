@@ -4,14 +4,14 @@ export const name = 'local-git-diff'
 export const inject = ['webServer', 'connection', 'agents', 'workingDirectory']
 
 export function apply(ctx) {
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/git-diff/api', handler: async (req, res) => {
+  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/git-diff/api', handler: async (req, res, peer) => {
     const send = (status, value) => {
       res.statusCode = status
       res.setHeader('content-type', 'application/json; charset=utf-8')
       res.setHeader('cache-control', 'no-store')
       res.end(JSON.stringify(value))
     }
-    if (ctx.connection.requestRejection(req) !== undefined) return send(403, { ok: false, error: 'forbidden' })
+    if (peer === undefined ? ctx.connection.requestRejection(req) !== undefined : peer?.principal?.kind !== 'owner') return send(403, { ok: false, error: 'forbidden' })
     if (req.method !== 'POST') return send(405, { ok: false, error: 'POST required' })
     const action = new URL(req.url, 'http://dsh.local').pathname.slice('/git-diff/api/'.length)
     if (!['catalog', 'inspect', 'summary'].includes(action)) return send(404, { ok: false, error: 'unknown action' })

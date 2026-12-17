@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "archived-sessions",
     "name": "dsh-asuta-archived-sessions",
-    "version": "0.1.15",
+    "version": "0.1.16",
     "title": "归档会话管理",
     "rowId": "archived-sessions",
     "bundleConfig": false
@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "conversation-workbench",
     "name": "dsh-asuta-conversation-workbench",
-    "version": "0.1.15",
+    "version": "0.1.16",
     "title": "对话管理工具",
     "rowId": "conversation-workbench",
     "bundleConfig": false
@@ -31,7 +31,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "desktop-navigation",
     "name": "dsh-asuta-desktop-navigation",
-    "version": "0.1.24",
+    "version": "0.1.25",
     "title": "桌面导航",
     "rowId": "desktop-enhancements",
     "bundleConfig": false
@@ -47,7 +47,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "dsh-notify-me",
     "name": "dsh-asuta-notify-me",
-    "version": "0.1.13",
+    "version": "0.1.14",
     "title": "DS Notify Me 通知提醒",
     "rowId": "cdx-notify-me",
     "bundleConfig": false
@@ -63,7 +63,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "git-branch",
     "name": "dsh-asuta-git-branch",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "title": "Git 分支",
     "rowId": "dsh-asuta-git-branch",
     "bundleConfig": false
@@ -71,7 +71,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "git-diff",
     "name": "dsh-asuta-git-diff",
-    "version": "0.1.10",
+    "version": "0.1.11",
     "title": "Git 变更",
     "rowId": "local-git-diff",
     "bundleConfig": false
@@ -87,7 +87,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "history-edit",
     "name": "dsh-asuta-history-edit",
-    "version": "0.1.10",
+    "version": "0.1.11",
     "title": "历史消息编辑",
     "rowId": "local-history-edit",
     "bundleConfig": false
@@ -103,7 +103,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "plugin-folders",
     "name": "dsh-asuta-plugin-folders",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "title": "插件文件夹",
     "rowId": "plugin-folders",
     "bundleConfig": false
@@ -111,7 +111,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "project-activity",
     "name": "dsh-asuta-project-activity",
-    "version": "0.1.6",
+    "version": "0.1.7",
     "title": "项目活动状态",
     "rowId": "project-activity",
     "bundleConfig": false
@@ -119,7 +119,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "projectless-chat",
     "name": "dsh-asuta-projectless-chat",
-    "version": "0.1.22",
+    "version": "0.1.23",
     "title": "无工作区对话",
     "rowId": "projectless-chat",
     "bundleConfig": false
@@ -127,7 +127,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "reasoning-effort-memory",
     "name": "dsh-asuta-reasoning-effort-memory",
-    "version": "0.1.7",
+    "version": "0.1.8",
     "title": "记忆思考强度",
     "rowId": "reasoning-effort-memory",
     "bundleConfig": false
@@ -143,7 +143,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "session-mover",
     "name": "dsh-asuta-session-mover",
-    "version": "0.1.7",
+    "version": "0.1.8",
     "title": "移动对话",
     "rowId": "session-mover",
     "bundleConfig": false
@@ -151,7 +151,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "sidebar-chat",
     "name": "dsh-asuta-sidebar-chat",
-    "version": "0.1.22",
+    "version": "0.1.23",
     "title": "侧边对话",
     "rowId": "sidebar-chat",
     "bundleConfig": false
@@ -167,7 +167,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "user-agent-settings",
     "name": "dsh-asuta-user-agent-settings",
-    "version": "0.1.7",
+    "version": "0.1.8",
     "title": "Agent 设置",
     "rowId": "user-agent-settings",
     "bundleConfig": false
@@ -175,7 +175,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "worktree-control",
     "name": "dsh-asuta-worktree-control",
-    "version": "0.1.24",
+    "version": "0.1.25",
     "title": "工作树控制",
     "rowId": "worktree-control",
     "bundleConfig": false

@@ -391,8 +391,8 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: API_PATH,
-    async handler(req, res) {
-      const rejection = ctx.connection.requestRejection(req)
+    async handler(req, res, peer) {
+      const rejection = peer === undefined ? ctx.connection.requestRejection(req) : peer?.principal?.kind === 'owner' ? undefined : 403
       if (rejection !== undefined) return sendJson(res, 403, { ok: false, error: { code: 'forbidden', message: 'forbidden' } })
       if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: { code: 'method-error', message: 'POST only' } })
       if (req.headers.origin && req.headers.origin !== ctx.webServer.getOrigin()) {

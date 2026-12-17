@@ -1661,7 +1661,7 @@ function installChatNavigation(ctx, openFactory, warn = console.warn, React) {
   const slots = ctx.slots;
   if (typeof slots?.entriesOfSlot !== 'function' || typeof slots?.register !== 'function' || typeof slots?.inject !== 'function' || typeof slots?.subscribe !== 'function' || !React?.createElement || !React?.useMemo) throw new Error('unsupported-chat-registry');
   return slots.inject('conversation.view', () => {
-    let patch = null, stopped = false, changing = false;
+    let patch = null, stopped = false, changing = false, waiting = false;
     function notify() {
       // A disposed, empty, distinct list cell is the public registry mutation
       // that invalidates renderer caches; it never replaces any native cell.
@@ -1680,7 +1680,10 @@ function installChatNavigation(ctx, openFactory, warn = console.warn, React) {
         const entry = canonical(slots.entriesOfSlot('conversation.view').find(item => item.options?.id === 'chat'));
         if (patch && patch.entry === entry && entry.component === patch.wrapper) return;
         restore();
-        if (!entry || typeof entry.component !== 'function' || typeof entry.inject !== 'function' || !entry.children || !entry.store) throw new Error('unsupported-chat-entry');
+        // In 0.3 the slot declaration can precede the native Chat registration.
+        waiting = !entry;
+        if (waiting) return;
+        if (typeof entry.component !== 'function' || typeof entry.inject !== 'function' || !entry.children || !entry.store) throw new Error('unsupported-chat-entry');
         const descriptor = Object.getOwnPropertyDescriptor(entry, 'component');
         if (!descriptor || (!descriptor.writable && !descriptor.configurable) || entry.component[OWNED]) throw new Error('unsupported-chat-component');
         const OriginalChat = entry.component;
@@ -1698,7 +1701,7 @@ function installChatNavigation(ctx, openFactory, warn = console.warn, React) {
     }
     const unsubscribe = slots.subscribe('conversation.view', reconcile);
     reconcile();
-    if (!patch) { stopped = true; unsubscribe(); throw new Error('chat-wrapper-not-installed'); }
+    if (!patch && !waiting) { stopped = true; unsubscribe(); throw new Error('chat-wrapper-not-installed'); }
     return () => {
       stopped = true; unsubscribe();
       changing = true;
@@ -1813,11 +1816,16 @@ function installNavigation(ctx) {
   installChatNavigation(ctx, (sessionId) => createNativeOpener({
     cwd: () => ctx.get('sessions')?.list?.getSnapshot()?.byId?.[sessionId]?.cwd,
     remote: { openWorkspacePath(request) {
-      const api = ctx.get('remote')?.session;
+      const desktop = ctx.get('remote.desktopFiles');
+      if (desktop) return desktop.open(request);
+      const api = ctx.get('remote.session');
       if (typeof api?.openWorkspacePath !== 'function') throw new Error('native-unavailable');
       return api.openWorkspacePath(request);
     } },
-    available: async () => (await ctx.get('remote')?.session?.canOpenWorkspacePath?.()) === true,
+    available: async () => {
+      const desktop = ctx.get('remote.desktopFiles');
+      return (await (desktop ? desktop.canOpen() : ctx.get('remote.session')?.canOpenWorkspacePath?.())) === true;
+    },
     inspectPath: async (path) => {
       const response = await fetch('/desktop-navigation/path-info', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path }) });
       const result = await response.json();

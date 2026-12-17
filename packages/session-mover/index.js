@@ -138,12 +138,12 @@ function send(res, status, payload) {
   res.end(JSON.stringify(payload))
 }
 
-function rejectRequest(ctx, req, res) {
+function rejectRequest(ctx, req, res, peer) {
   let rejection
   try {
     const connection = ctx.get('connection')
-    if (typeof connection?.requestRejection !== 'function') throw new Error('Authentication unavailable')
-    rejection = connection.requestRejection(req)
+    rejection = peer === undefined ? connection.requestRejection(req)
+      : peer?.principal?.kind === 'owner' ? undefined : 403
   } catch {
     rejection = 503
   }
@@ -180,24 +180,40 @@ async function findSessionFolder(sessionId) {
   return null
 }
 
+// Node builds differ on whether they decode concatenated Zstd frames. DSH
+// requires a single header line in frame one; leave all event bytes untouched.
+function frameEnd(bytes, start) {
+  if (bytes.readUInt32LE(start) !== 0xfd2fb528) throw new Error('Invalid frame')
+  const descriptor = bytes.readUInt8(start + 4)
+  if (descriptor & 0x1b) throw new Error('Unsupported frame')
+  const checksum = descriptor & 4 ? 4 : 0
+  const single = Boolean(descriptor & 0x20), size = descriptor >>> 6
+  let offset = start + 5 + (single ? 0 : 1) + (size ? 1 << size : Number(single))
+  for (;;) {
+    const block = bytes.readUIntLE(offset, 3), type = (block >>> 1) & 3
+    if (type === 3) throw new Error('Invalid block')
+    offset += 3 + (type === 1 ? 1 : block >>> 3)
+    if (block & 1) break
+  }
+  if (offset + checksum > bytes.length) throw new Error('Incomplete frame')
+  return offset + checksum
+}
+
 /** Rewrite one Session log's header `cwd`, keeping the compressed JSONL shape. */
-async function rewriteSessionCwd(sessionFolder, nextCwd) {
-  const { zstdCompressSync, zstdDecompressSync } = await import('node:zlib')
+export async function rewriteSessionCwd(sessionFolder, nextCwd) {
+  const { constants, zstdCompressSync, zstdDecompressSync } = await import('node:zlib')
   const file = path.join(sessionFolder, 'session.v4.jsonl.zstd')
   const compressed = await fs.readFile(file)
-  const first = zstdDecompressSync(compressed, { info: true })
-  const consumed = first.engine.bytesWritten
-  if (!Number.isSafeInteger(consumed) || consumed <= 0 || consumed > compressed.length) throw new Error('cannot locate the first zstd frame safely')
-  const text = first.buffer.toString('utf8')
-  const trailing = text.endsWith('\n') ? '\n' : ''
-  const lines = (trailing ? text.slice(0, -1) : text).split('\n')
-  if (lines.length === 0) throw new Error('session log is empty')
-  const header = JSON.parse(lines[0])
-  if (header?.type !== 'session' || typeof header?.id !== 'string') throw new Error('unexpected session header')
+  const consumed = frameEnd(compressed, 0)
+  const text = zstdDecompressSync(compressed.subarray(0, consumed), { maxOutputLength: 1024 * 1024 }).toString('utf8')
+  if (!text.endsWith('\n') || text.indexOf('\n') !== text.length - 1) throw new Error('unexpected session header frame')
+  const header = JSON.parse(text)
+  if (header?.type !== 'session' || header.version !== 4 || header.id !== path.basename(sessionFolder)) throw new Error('unexpected session header')
   const previousCwd = header.cwd ?? null
   header.cwd = nextCwd
-  lines[0] = JSON.stringify(header)
-  const rewritten = zstdCompressSync(Buffer.from(`${lines.join('\n')}${trailing}`, 'utf8'))
+  const rewritten = zstdCompressSync(Buffer.from(JSON.stringify(header) + '\n', 'utf8'), {
+    params: { [constants.ZSTD_c_checksumFlag]: 1 },
+  })
   await fs.writeFile(file, Buffer.concat([rewritten, compressed.subarray(consumed)]))
   return { previousCwd, nextCwd }
 }
@@ -289,8 +305,8 @@ export function apply(ctx) {
   }), 'session-mover: operation tool')
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path: `${PREFIX}/settled`,
-    handler: async (req, res) => {
-      if (rejectRequest(ctx, req, res)) return
+    handler: async (req, res, peer) => {
+      if (rejectRequest(ctx, req, res, peer)) return
       if (req.method !== 'POST') return send(res, 405, { ok: false })
       try { send(res, 200, await mover.settle((await readJson(req)).sessionId)) }
       catch (error) { send(res, 400, { ok: false, error: error.message }) }
@@ -298,16 +314,16 @@ export function apply(ctx) {
   }), 'session-mover: settled metadata barrier')
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path: `${PREFIX}/status`,
-    handler: (req, res) => {
-      if (rejectRequest(ctx, req, res)) return
+    handler: (req, res, peer) => {
+      if (rejectRequest(ctx, req, res, peer)) return
       send(res, 200, { ok: true, ...mover.status() })
     },
   }), 'session-mover: operation status')
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: `${PREFIX}/ping`,
-    handler: (req, res) => {
-      if (rejectRequest(ctx, req, res)) return
+    handler: (req, res, peer) => {
+      if (rejectRequest(ctx, req, res, peer)) return
       send(res, 200, { ok: true, app: 'session-mover', origin: ctx.webServer.getOrigin() })
     },
   }), 'session-mover: ping route')
@@ -315,8 +331,8 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: `${PREFIX}/env`,
-    handler: async (req, res) => {
-      if (rejectRequest(ctx, req, res)) return
+    handler: async (req, res, peer) => {
+      if (rejectRequest(ctx, req, res, peer)) return
       let zstd = false
       try {
         const zlib = await import('node:zlib')
@@ -338,8 +354,8 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: `${PREFIX}/sessions`,
-    handler: (req, res) => {
-      if (rejectRequest(ctx, req, res)) return
+    handler: (req, res, peer) => {
+      if (rejectRequest(ctx, req, res, peer)) return
       const registry = ctx.get('workspaceRegistry')
       if (!registry) return send(res, 200, { ok: false, error: 'workspaceRegistry unavailable' })
       send(res, 200, {
@@ -358,8 +374,8 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: `${PREFIX}/live`,
-    handler: (req, res) => {
-      if (rejectRequest(ctx, req, res)) return
+    handler: (req, res, peer) => {
+      if (rejectRequest(ctx, req, res, peer)) return
       const agents = ctx.get('agents')
       send(res, 200, { ok: true, live: agents ? agents.list().map((agent) => String(agent.id)) : [] })
     },
@@ -368,8 +384,8 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: `${PREFIX}/move`,
-    handler: async (req, res) => {
-      if (rejectRequest(ctx, req, res)) return
+    handler: async (req, res, peer) => {
+      if (rejectRequest(ctx, req, res, peer)) return
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' })
       try {
         const body = await readJson(req)
@@ -394,8 +410,8 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: `${PREFIX}/cwd`,
-    handler: async (req, res) => {
-      if (rejectRequest(ctx, req, res)) return
+    handler: async (req, res, peer) => {
+      if (rejectRequest(ctx, req, res, peer)) return
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' })
       try {
         const body = await readJson(req)
@@ -417,8 +433,8 @@ export function apply(ctx) {
   /** One operation for drag, undo and the agent tool. */
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path: `${PREFIX}/relocate`,
-    handler: async (req, res) => {
-      if (rejectRequest(ctx, req, res)) return
+    handler: async (req, res, peer) => {
+      if (rejectRequest(ctx, req, res, peer)) return
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' })
       try {
         const result = await mover.move(await readJson(req))
@@ -436,8 +452,8 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: `${PREFIX}/reattach`,
-    handler: async (req, res) => {
-      if (rejectRequest(ctx, req, res)) return
+    handler: async (req, res, peer) => {
+      if (rejectRequest(ctx, req, res, peer)) return
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' })
       try {
         const body = await readJson(req)
@@ -466,8 +482,8 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: `${PREFIX}/probe`,
-    handler: async (req, res) => {
-      if (rejectRequest(ctx, req, res)) return
+    handler: async (req, res, peer) => {
+      if (rejectRequest(ctx, req, res, peer)) return
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' })
       try {
         const body = await readJson(req)

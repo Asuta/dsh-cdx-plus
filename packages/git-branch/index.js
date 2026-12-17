@@ -12,14 +12,14 @@ export function apply(ctx) {
   const busy = new Set()
   const lifetime = new AbortController()
   ctx.effect(() => () => lifetime.abort())
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: API, handler: async (req, res) => {
+  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: API, handler: async (req, res, peer) => {
     const send = (status, payload) => {
       if (res.destroyed || res.writableEnded) return
       res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
       res.end(JSON.stringify(payload))
     }
     let allowed = false
-    try { allowed = ctx.connection?.requestRejection(req) === undefined && ctx.connection != null } catch {}
+    try { allowed = peer === undefined ? ctx.connection.requestRejection(req) === undefined : peer?.principal?.kind === 'owner' } catch {}
     if (!allowed) return send(403, { error: '请求未通过 DSH 身份验证。' })
     if (req.method !== 'POST') return send(405, { error: 'POST required' })
     if (req.headers['content-type']?.split(';')[0] !== 'application/json') return send(415, { error: 'JSON required' })

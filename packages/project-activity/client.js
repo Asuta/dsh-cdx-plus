@@ -52,8 +52,8 @@ window.__ModuleLoader__.load({
         : `${count} conversation${count === 1 ? '' : 's'} running`
     }
 
-    function install(ctx) {
-      const sources = [ctx.workspaces.list, ctx.sessions.list, ctx.uiSession.sessionStatus]
+    function install(ctx, status) {
+      const sources = [ctx.workspaces.list, ctx.sessions.list, status]
       const mounts = new Map()
       let disposed = false
       let frame = null
@@ -125,7 +125,12 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['workspaces', 'sessions', 'uiSession'],
-      apply(ctx) { ctx.effect(() => install(ctx), 'project-activity: collapsed project indicators') },
+      apply(ctx) {
+        // 0.2 owns the observable directly; 0.3 registers it independently.
+        const mount = owner => owner.effect(() => install(owner, owner.uiSession.sessionStatus), 'project-activity: collapsed project indicators')
+        if (Object.hasOwn(ctx.uiSession, 'sessionStatus')) mount(ctx)
+        else ctx.inject(['uiSession.sessionStatus'], mount)
+      },
     }
   },
 })

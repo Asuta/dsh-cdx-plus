@@ -24,9 +24,9 @@ export function apply(ctx) {
     const preferences = new Map()
     const unregister = ctx.webServer.register({
       kind: 'exact', path: preferencePath,
-      async handler(req, res) {
+      async handler(req, res, peer) {
         const end = status => { res.statusCode = status; res.setHeader('cache-control', 'no-store'); res.end() }
-        const admission = ctx.connection.admit(req)
+        const admission = peer === undefined ? ctx.connection.admit(req) : { peer }
         if (admission.peer?.principal.kind !== 'owner') return end(admission.rejection ?? 403)
         if (req.method !== 'POST') return end(405)
         if (req.headers['content-type'] !== 'application/json') return end(415)

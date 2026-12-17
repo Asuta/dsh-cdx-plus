@@ -104,11 +104,16 @@ function installNavigation(ctx) {
   installChatNavigation(ctx, (sessionId) => createNativeOpener({
     cwd: () => ctx.get('sessions')?.list?.getSnapshot()?.byId?.[sessionId]?.cwd,
     remote: { openWorkspacePath(request) {
-      const api = ctx.get('remote')?.session;
+      const desktop = ctx.get('remote.desktopFiles');
+      if (desktop) return desktop.open(request);
+      const api = ctx.get('remote.session');
       if (typeof api?.openWorkspacePath !== 'function') throw new Error('native-unavailable');
       return api.openWorkspacePath(request);
     } },
-    available: async () => (await ctx.get('remote')?.session?.canOpenWorkspacePath?.()) === true,
+    available: async () => {
+      const desktop = ctx.get('remote.desktopFiles');
+      return (await (desktop ? desktop.canOpen() : ctx.get('remote.session')?.canOpenWorkspacePath?.())) === true;
+    },
     inspectPath: async (path) => {
       const response = await fetch('/desktop-navigation/path-info', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path }) });
       const result = await response.json();

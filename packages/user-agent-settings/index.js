@@ -63,8 +63,8 @@ export async function apply(ctx) {
   ctx.effect(() => ctx.provide('userAgentSettings', { operate }), 'user-agent-settings: shared operations')
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path: PREFIX + '/operation',
-    async handler(req, res) {
-      const rejection = ctx.connection.requestRejection(req)
+    async handler(req, res, peer) {
+      const rejection = peer === undefined ? ctx.connection.requestRejection(req) : peer?.principal?.kind === 'owner' ? undefined : 403
       if (rejection !== undefined) return respond(res, rejection, { ok: false, code: 'FORBIDDEN', error: 'DSH authentication required' })
       if (String(req.headers['x-user-agent-settings'] ?? '') !== '1') return respond(res, 403, { ok: false, code: 'FORBIDDEN', error: 'Missing settings request header' })
       const origin = req.headers.origin

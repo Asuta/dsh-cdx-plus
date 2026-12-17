@@ -270,7 +270,7 @@ export function apply(ctx) {
     await Promise.allSettled([...archiveJobs.values()].map(job => job.done))
     await managed.close()
   }, 'worktree-control: lifecycle')
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/worktree-control/terminal',
+  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/worktree-control/terminal', auth: 'anonymous',
     handler: async (req, res) => {
       try { await terminals.handle(req, res) }
       catch (error) { if (!res.headersSent) res.statusCode = 400; if (!res.writableEnded) res.end() }
@@ -279,7 +279,7 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: '/worktree-control/api',
-    handler: async (req, res) => {
+    handler: async (req, res, peer) => {
       const send = (status, value) => {
         if (res.writableEnded || res.destroyed) return
         res.statusCode = status
@@ -287,7 +287,7 @@ export function apply(ctx) {
         res.setHeader('cache-control', 'no-store')
         res.end(JSON.stringify(value))
       }
-      if (ctx.connection.requestRejection(req) !== undefined) return send(403, { ok: false, error: 'forbidden' })
+      if (peer === undefined ? ctx.connection.requestRejection(req) !== undefined : peer?.principal?.kind !== 'owner') return send(403, { ok: false, error: 'forbidden' })
       if (req.method !== 'POST') return send(405, { ok: false, error: 'POST required' })
       const action = new URL(req.url, 'http://dsh.local').pathname.slice('/worktree-control/api/'.length)
       if (!ACTIONS.has(action)) return send(404, { ok: false, error: 'unknown action' })

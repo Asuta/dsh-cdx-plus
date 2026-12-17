@@ -1,6 +1,6 @@
 {
   "name": "dsh-asuta-git-branch",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "View, check out and manage Git branches for the current conversation directly from the DSH composer. · 在 DSH 对话输入框查看、检出和管理当前目录的 Git 分支。",
   "main": "index.js",

@@ -134,14 +134,14 @@ export function apply(ctx) {
   }, ['pr'], async args => diagnosePr(args), 120000)
 
 
-  ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/conversation-workbench/state', async handler(req, res) {
-    const rejection = ctx.connection.requestRejection(req)
+  ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/conversation-workbench/state', async handler(req, res, peer) {
+    const rejection = peer === undefined ? ctx.connection.requestRejection(req) : peer?.principal?.kind === 'owner' ? undefined : 403
     if (rejection !== undefined) return respond(res, rejection, { ok: false, error: 'DSH authentication required' })
     if (req.method !== 'GET' || req.headers['x-conversation-workbench'] !== '1' || (req.headers.origin && req.headers.origin !== ctx.webServer.getOrigin())) return respond(res, 403, { ok: false })
     respond(res, 200, { ok: true, navigation: navigation.current, revision: navigation.revision })
   } }), 'conversation-workbench: navigation state')
-  ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/conversation-workbench/navigation-ack', async handler(req, res) {
-    const rejection = ctx.connection.requestRejection(req)
+  ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/conversation-workbench/navigation-ack', async handler(req, res, peer) {
+    const rejection = peer === undefined ? ctx.connection.requestRejection(req) : peer?.principal?.kind === 'owner' ? undefined : 403
     if (rejection !== undefined) return respond(res, rejection, { ok: false })
     if (req.method !== 'POST' || req.headers['x-conversation-workbench'] !== '1' || (req.headers.origin && req.headers.origin !== ctx.webServer.getOrigin())) return respond(res, 403, { ok: false })
     try {

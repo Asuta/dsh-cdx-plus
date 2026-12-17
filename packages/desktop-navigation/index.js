@@ -18,8 +18,8 @@ export function apply(ctx) {
   ctx.provide('desktopNavigationStatus', { read: () => ({ ...clientStatus }) });
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path: '/desktop-navigation/client-status',
-    async handler(req, res) {
-      const rejected = ctx.connection.requestRejection(req);
+    async handler(req, res, peer) {
+      const rejected = peer === undefined ? ctx.connection.requestRejection(req) : peer?.principal?.kind === 'owner' ? undefined : 403;
       if (rejected !== undefined) { res.statusCode = rejected; res.end(); return; }
       res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store');
       if (req.method !== 'POST') { res.statusCode = 405; res.setHeader('allow', 'POST'); res.end(); return; }
@@ -28,7 +28,7 @@ export function apply(ctx) {
         const chunks = []; let size = 0;
         for await (const chunk of req) { size += chunk.length; if (size > 8192) { res.statusCode = 413; res.end(); return; } chunks.push(chunk); }
         const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        if (!['factory', 'starting', 'recent-ready', 'navigation-ready', 'navigation-error', 'apply-error'].includes(input.stage) || typeof input.error !== 'string') throw new Error('invalid-status');
+        if (!['factory', 'starting', 'recent-ready', 'navigation-ready', 'navigation-error', 'navigation-render-error', 'apply-error'].includes(input.stage) || typeof input.error !== 'string') throw new Error('invalid-status');
         clientStatus = { stage: input.stage, error: input.error.slice(0, 2000) };
         res.statusCode = 200; res.end('{"ok":true}');
       } catch { res.statusCode = 400; res.end('{"ok":false}'); }
@@ -36,8 +36,8 @@ export function apply(ctx) {
   }), 'desktop-navigation: own initialization status');
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path: '/desktop-navigation/path-info',
-    async handler(req, res) {
-      const reject = ctx.connection.requestRejection(req);
+    async handler(req, res, peer) {
+      const reject = peer === undefined ? ctx.connection.requestRejection(req) : peer?.principal?.kind === 'owner' ? undefined : 403;
       if (reject !== undefined) { res.statusCode = reject; res.end(); return; }
       const send = (status, value) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.end(JSON.stringify(value)); };
       if (req.method !== 'POST') { res.setHeader('allow', 'POST'); send(405, { error: 'method-not-allowed' }); return; }
