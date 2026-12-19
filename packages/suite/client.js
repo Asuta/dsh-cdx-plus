@@ -151,7 +151,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "sidebar-chat",
     "name": "dsh-asuta-sidebar-chat",
-    "version": "0.1.23",
+    "version": "0.1.24",
     "title": "侧边对话",
     "rowId": "sidebar-chat",
     "bundleConfig": false

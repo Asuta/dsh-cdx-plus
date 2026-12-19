@@ -1,6 +1,6 @@
 {
   "repository": "Asuta/dsh-cdx-plus",
-  "sourceCommit": "ee91896ed8d3e91a2cb277c9dfc847e0015bb397",
+  "sourceCommit": "3c7be15f5eaf85566bbe1dad1086dddf296d734e",
   "suite": "dsh-asuta-cdx-plus",
   "dshVersion": "0.3.0-rc.3",
   "dshCompatibility": ">=0.2.2-rc.2",
@@ -177,7 +177,7 @@
     {
       "directory": "sidebar-chat",
       "name": "dsh-asuta-sidebar-chat",
-      "version": "0.1.23",
+      "version": "0.1.24",
       "title": "侧边对话",
       "rowId": "sidebar-chat",
       "bundleConfig": false

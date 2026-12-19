@@ -754,7 +754,7 @@ window.__ModuleLoader__.load({
           if (signal.aborted) return
           const reference = sessions.retain(
             params.childId,
-            { source: 'sidebarChat', signal },
+            { source: 'sidebarChat', facets: { conversation: true }, signal },
           )
           try {
             yield { ok: true, value: { ...params, reference } }
