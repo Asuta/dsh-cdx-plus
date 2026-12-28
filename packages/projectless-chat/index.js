@@ -7,6 +7,18 @@ function respond(res, status, value) {
   res.setHeader('cache-control', 'no-store')
   res.end(JSON.stringify(value))
 }
+function matchesRequestOrigin(headers) {
+  // WebServer (or legacy connection.admit) has already checked trustedHosts.
+  // As in DSH, normalize Host under the browser's scheme for TLS proxies.
+  const { host, origin } = headers
+  if (headers['sec-fetch-site'] === 'cross-site' || typeof host !== 'string' || !host || /[\s/\\@?#]/.test(host)) return false
+  if (origin === undefined) return true
+  if (typeof origin !== 'string' || !/^https?:\/\/[^\s/\\@?#]+$/i.test(origin)) return false
+  try {
+    const url = new URL(origin)
+    return url.origin === new URL(url.protocol + '//' + host).origin
+  } catch { return false }
+}
 export function apply(ctx) {
   const settings = createDirectorySettings()
   const protection = createArchiveProtection()
@@ -34,7 +46,7 @@ export function apply(ctx) {
       const admission = peer === undefined ? ctx.connection.admit(req) : { peer }
       if (!admission.peer?.principal || admission.rejection !== undefined) return respond(res, admission.rejection ?? 403, { ok: false, error: '需要 DSH 身份验证。' })
       if (req.method !== 'POST') return respond(res, 405, { ok: false, error: 'POST only' })
-      if (req.headers['x-projectless-chat'] !== '1' || (req.headers.origin && req.headers.origin !== ctx.webServer.getOrigin())) return respond(res, 403, { ok: false, error: '不允许跨站请求。' })
+      if (req.headers['x-projectless-chat'] !== '1' || !matchesRequestOrigin(req.headers)) return respond(res, 403, { ok: false, error: '不允许跨站请求。' })
       try {
         const chunks = []; let size = 0
         for await (const chunk of req) { size += chunk.length; if (size > 32768) throw new Error('请求过大。'); chunks.push(chunk) }

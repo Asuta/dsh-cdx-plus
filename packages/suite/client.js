@@ -119,7 +119,7 @@ window.__ModuleLoader__.load({
   {
     "directory": "projectless-chat",
     "name": "dsh-asuta-projectless-chat",
-    "version": "0.1.23",
+    "version": "0.1.24",
     "title": "无工作区对话",
     "rowId": "projectless-chat",
     "bundleConfig": false

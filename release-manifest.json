@@ -1,6 +1,6 @@
 {
   "repository": "Asuta/dsh-cdx-plus",
-  "sourceCommit": "e9314aa6dfae187cd18339bcc95570926b2cf1b4",
+  "sourceCommit": "1896c8052950462f39083e14a585dad1b61761e5",
   "suite": "dsh-asuta-cdx-plus",
   "dshVersion": "0.3.0-rc.3",
   "dshCompatibility": ">=0.2.2-rc.2",
@@ -145,7 +145,7 @@
     {
       "directory": "projectless-chat",
       "name": "dsh-asuta-projectless-chat",
-      "version": "0.1.23",
+      "version": "0.1.24",
       "title": "无工作区对话",
       "rowId": "projectless-chat",
       "bundleConfig": false
