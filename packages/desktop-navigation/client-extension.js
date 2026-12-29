@@ -80,6 +80,18 @@ function installRecentRenameBridge(ctx) {
   });
 }
 
+// Match Chat's sessionDirectory at click time, including worktree switches.
+function navigationDirectory(sessions, sessionId) {
+  const live = sessions?.binding?.(sessionId)?.session?.projections?.faceOf?.('workingDirectory')?.getSnapshot?.();
+  if (typeof live === 'string') return live;
+  const list = sessions?.list?.getSnapshot();
+  const row = list?.byId?.[sessionId];
+  const projected = list?.projectionsBySession?.[sessionId]?.values?.workingDirectory;
+  if (typeof projected === 'string') return projected;
+  const directory = row?.projectionValues?.workingDirectory;
+  return typeof directory === 'string' ? directory : row?.cwd;
+}
+
 function installNavigation(ctx) {
   ctx.effect(() => {
     const tag = document.createElement('style');
@@ -102,7 +114,7 @@ function installNavigation(ctx) {
   ctx.effect(() => installRecentHeaderAlignment(), 'desktop-navigation: follow native toolbar geometry');
   ctx.effect(() => installRecentRenameBridge(ctx), 'desktop-navigation: native recent rename bridge');
   installChatNavigation(ctx, (sessionId) => createNativeOpener({
-    cwd: () => ctx.get('sessions')?.list?.getSnapshot()?.byId?.[sessionId]?.cwd,
+    cwd: () => navigationDirectory(ctx.get('sessions'), sessionId),
     remote: { openWorkspacePath(request) {
       const desktop = ctx.get('remote.desktopFiles');
       if (desktop) return desktop.open(request);
@@ -110,9 +122,9 @@ function installNavigation(ctx) {
       if (typeof api?.openWorkspacePath !== 'function') throw new Error('native-unavailable');
       return api.openWorkspacePath(request);
     } },
-    available: async () => {
+    available: () => {
       const desktop = ctx.get('remote.desktopFiles');
-      return (await (desktop ? desktop.canOpen() : ctx.get('remote.session')?.canOpenWorkspacePath?.())) === true;
+      return desktop ? desktop.canOpen() : ctx.get('remote.session')?.canOpenWorkspacePath?.();
     },
     inspectPath: async (path) => {
       const response = await fetch('/desktop-navigation/path-info', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path }) });

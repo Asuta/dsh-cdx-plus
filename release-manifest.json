@@ -1,6 +1,6 @@
 {
   "repository": "Asuta/dsh-cdx-plus",
-  "sourceCommit": "cdc9ac5758a59a8baeacd63dc5cd4f69a0257662",
+  "sourceCommit": "349b8f662b0cad3b467999a63726dc9abe2c55a6",
   "suite": "dsh-asuta-cdx-plus",
   "dshVersion": "0.3.0-rc.3",
   "dshCompatibility": ">=0.2.2-rc.2",
@@ -57,7 +57,7 @@
     {
       "directory": "desktop-navigation",
       "name": "dsh-asuta-desktop-navigation",
-      "version": "0.1.25",
+      "version": "0.1.26",
       "title": "桌面导航",
       "rowId": "desktop-enhancements",
       "bundleConfig": false

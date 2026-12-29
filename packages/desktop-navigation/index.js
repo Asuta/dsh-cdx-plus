@@ -1,13 +1,13 @@
-import { parseLocalPath } from './navigation-core.js';
+import { normalizeLocalPath } from './navigation-core.js';
 export const inject = ['webServer', 'connection', 'fs'];
 
-export async function inspectLocalPath(ctx, input, signal) {
-  if (process.platform !== 'win32') throw new Error('native-unavailable');
-  const path = parseLocalPath(input);
+export async function inspectLocalPath(ctx, input, signal, platform = process.platform) {
+  if (platform !== 'win32' && platform !== 'darwin') throw new Error('native-unavailable');
+  const path = normalizeLocalPath(input, platform);
   const mapped = ctx.fs.processPathFromHostPath(path);
   if (mapped === undefined) throw new Error('non-local-path');
   const target = await ctx.fs.resolve(mapped, { signal });
-  const canonical = parseLocalPath(ctx.fs.processPath(target));
+  const canonical = normalizeLocalPath(ctx.fs.processPath(target), platform);
   const info = await ctx.fs.stat(target, signal);
   if (!info || !['file', 'directory'].includes(info.type)) throw new Error('path-not-found');
   return { path: canonical, type: info.type };
