@@ -1,8 +1,8 @@
 {
   "repository": "Asuta/dsh-cdx-plus",
-  "sourceCommit": "a991a2dab85c7cf30e5d20d2ad5f0220b6f60b42",
+  "sourceCommit": "a6088bba4c2b7ef2d018b330ed96c724562b86aa",
   "suite": "dsh-asuta-cdx-plus",
-  "dshVersion": "0.3.0-rc.3",
+  "dshVersion": "0.4.0-rc.2",
   "dshCompatibility": ">=0.2.2-rc.2",
   "packages": [
     "packages/archived-sessions",
@@ -73,7 +73,7 @@
     {
       "directory": "dsh-notify-me",
       "name": "dsh-asuta-notify-me",
-      "version": "0.1.14",
+      "version": "0.1.15",
       "title": "DS Notify Me 通知提醒",
       "rowId": "cdx-notify-me",
       "bundleConfig": false

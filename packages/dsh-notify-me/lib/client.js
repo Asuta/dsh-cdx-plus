@@ -2924,7 +2924,10 @@
     // uiSession pending-interaction watcher (DSH >= 0.1.2-alpha.2)
     var uiPending = false; // true once the interaction snapshot is readable
     var uiSub = null;
+    var uiReadySub = null; // only while waiting for the host's reading records
     var uiStore = null; // the interaction store we hold a subscription on
+    var uiStoreIdentity = null;
+    var CORDIS_ORIGINAL = Symbol.for("cordis.original");
     var uiSource = null; // 'sessionStatus' (0.1.6+) | 'pendingInteractions' (0.1.2-0.1.5)
     var uiBindNote = "not attempted"; // last lookup outcome, read by __dshNotifyMe.debug()
     var uiWarned = false; // one unreachable-service warning per page load
@@ -3320,18 +3323,23 @@
       var svc = lookupService("uiSession");
       var found = interactionStore(svc);
       if (!found) {
+        if (uiSub) detachUiSession(true);
         noteUiBind(svc ? "uiSession has neither sessionStatus nor pendingInteractions" : "uiSession not visible");
         return;
       }
       var store = found.store;
-      if (uiSub && uiStore === store) { noteUiBind("bound"); return; }
-      // the service instance (or its store) was swapped (plugin HMR): drop the
-      // stale subscription and its marks, then bind the live store
-      if (uiSub) detachUiSession();
+      // Cordis returns a new tracking proxy on each lookup. Compare only the
+      // underlying identity; keep subscribing and reading through the proxy.
+      var identity = store[CORDIS_ORIGINAL] || store;
+      if (uiSub && uiSource === found.source && uiStoreIdentity === identity) { noteUiBind("bound"); return; }
+      if (uiSub) detachUiSession(true);
       uiStore = store;
+      uiStoreIdentity = identity;
       uiSource = found.source;
       uiPending = true; // this watcher now owns the title marker
-      uiSub = store.subscribe(function () { try { evalUiStatus(); } catch (e) {} });
+      uiSub = store.subscribe(function () {
+        if (store === uiStore) try { evalUiStatus(); } catch (e) {}
+      });
       noteUiBind("bound");
       evalUiStatus(); // seed: a wait that predates this plugin still alerts once
     }
@@ -3340,17 +3348,33 @@
     function statusDoneSource() {
       return !!(uiPending && uiSource === "sessionStatus");
     }
+    function stopWaitingForReading() {
+      if (uiReadySub) { try { uiReadySub(); } catch (e) {} uiReadySub = null; }
+    }
+    function readingReady(store) {
+      // DSH 0.4 publishes the catalog before the Host reading baseline. These
+      // initial false flags must not clear latches retained across a rebind.
+      var ready = store.readingReady;
+      if (!isStore(ready) || ready.getSnapshot()) {
+        stopWaitingForReading();
+        return true;
+      }
+      // An all-read baseline can leave the status Map unchanged. Observe the
+      // readiness edge too, so the next real completion can alert immediately.
+      if (!uiReadySub) uiReadySub = ready.subscribe(function () {
+        if (store === uiStore && uiReadySub && ready.getSnapshot()) evalUiStatus();
+      });
+      return false;
+    }
     function evalUiStatus() {
-      var svc = lookupService("uiSession");
-      var found = interactionStore(svc);
-      if (!found || typeof found.store.getSnapshot !== "function") return;
-      var snap = found.store.getSnapshot(); // Map<sessionId, interaction|status>
+      if (!uiStore) return;
+      var snap = uiStore.getSnapshot(); // Map<sessionId, interaction|status>
       if (!snap || typeof snap.forEach !== "function") return;
-      if (found.source === "sessionStatus") syncDoneFromStatus(snap);
+      if (uiSource === "sessionStatus" && readingReady(uiStore)) syncDoneFromStatus(snap);
       var seen = Object.create(null);
       var cur = currentSessionId();
       snap.forEach(function (value, sid) {
-        var it = pendingOf(value, found.source);
+        var it = pendingOf(value, uiSource);
         // A session with no pending interaction is not "seen": leaving it out
         // lets the teardown pass below release any mark its answer replaced.
         if (!it) return;
@@ -3423,16 +3447,18 @@
       for (var s in uiDoneBaseline) if (!want[s]) delete uiDoneBaseline[s];
       for (var m in doneUnreadMarks) if (!want[m]) unmarkDoneUnread(m);
     }
-    function detachUiSession() {
+    function detachUiSession(rebinding) {
+      stopWaitingForReading();
       if (uiSub) { try { uiSub(); } catch (e) {} uiSub = null; }
       uiStore = null;
+      uiStoreIdentity = null;
       uiSource = null;
       // drop every mark this watcher holds; hosts without the interaction store
       // go back to the controller marker path
       for (var s in uiBaseline) unmarkAttention(uiBaseline[s].key);
       uiBaseline = Object.create(null);
       for (var dm in doneUnreadMarks) unmarkDoneUnread(dm);
-      uiDoneBaseline = Object.create(null);
+      if (!rebinding) uiDoneBaseline = Object.create(null);
       uiPending = false;
     }
 
