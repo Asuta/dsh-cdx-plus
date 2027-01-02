@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "sourceCommit": "a6088bba4c2b7ef2d018b330ed96c724562b86aa",
+  "sourceCommit": "11a1e8aed1345a74a97e7f1182b0598c0ada818f",
   "files": {
     "packages/archived-sessions/client.js": "3f8e23a07c2f74a7892abe37141f1bb06df9f14f9217eaef08ccc1509b7d0024",
     "packages/archived-sessions/cordis.patch.yml": "703795278e0d423babc5365197ba923919aaccd5f801e3770450d76712d5d9b3",
@@ -304,7 +304,7 @@
     "package.json": "96598d128336e1559103fd68bcd7f11e5fd32337114ec70118bf19400db63fdb",
     ".gitignore": "c3bd92ac3093f601f5246291b7972b04390af0e08bda766d6af09782d44b8c9f",
     ".gitattributes": "f15a56b198ad18fd3f131642ffee0709574e8252c58af85de92ff5dcb4208ed8",
-    "release-manifest.json": "e5ba5320404427f633531ed8fd9fa9d7ce4cca0549fd41fa2f3282a26b52dd1d",
+    "release-manifest.json": "f0c25af5edc26daf84771fe9ef088fe03d6cce7ece710218e2ba15c4455bdcbd",
     "scripts/verify.mjs": "f8123fa163a87761b846cde2b6c34771e7dec342aa261273d29977594bab4c47",
     "scripts/pack.mjs": "5c746808e865f7e240b8e1fad5d0a5fd7bf571b2faaa459a216655d5a986a123",
     "scripts/publish.mjs": "2dade5d62e3f642af6e658f2b92e4ea63a3ccf1ae0eb916b58a433774f830afc",
@@ -317,8 +317,8 @@
     "PUBLISHING.md": "8fdf3ae08f1f06dfa6e976c82ac00b0ac530ec07628a5f7d719e723c854771f8",
     "README.md": "1a4d8202d76477af5060ee0c8ba2d31980f4a91a2b6145cc899efbd3c1c71274",
     "README_EN.md": "2850b4ddee90079ce28f5f3cd7264a9d122c7543ef8ad4256b36d9024631bed2",
-    "CHANGELOG.md": "57ebe0a3f90e6c92065dd5f304e19f61537823b9d7c52fff0c7f8255dfcfc63f",
-    "RELEASE_STATUS.md": "7d56170116bc2405b8fa27bbacd8687c0a4bfb57f48b5e54c899429eadda327c",
+    "CHANGELOG.md": "6cb4c79badc0d28201516d96efd4588ccba7cbd7a77b4c8813de4024726b0e79",
+    "RELEASE_STATUS.md": "6e0e08c7fd4f3d1b9043c0e1062648530149443207d9ed0069c5b70914346072",
     "MARKETPLACE.md": "95ad208117111a7a75a1a63cb0807d3e16582a4f7f382c3b660fc83d2db7ae54",
     "docs/images/README.md": "8e986dfd86244ad45c7e0e57c70e1233edfd755faadee04a69680cf968fee462"
   }

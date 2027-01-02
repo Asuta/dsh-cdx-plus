@@ -4,6 +4,7 @@
 
 - 修复 [#4](https://github.com/Asuta/dsh-cdx-plus/issues/4)。DSH 反复检查会话列表或重新加载状态服务时，同一条未读回复只提醒一次，避免反复加载预览。已读后再收到新回复仍会提醒。
 - DS Notify Me 更新至 0.1.15，其余 21 个子插件保持原版本。详见 [发布状态](RELEASE_STATUS.md)。
+- 官方 npm 已发布，两个新版本均已同步至 npmmirror。
 
 ## 0.1.31 — 修复 macOS 聊天文件链接无法打开（2026-12-29）
 
